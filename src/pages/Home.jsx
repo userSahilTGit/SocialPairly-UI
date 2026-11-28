@@ -256,14 +256,24 @@ export default function Home() {
         if (!inviteEventId) return
         setRsvpLoading(true)
         try {
-            await api.post(`/events/${inviteEventId}/rsvp`, { accept })
-            setInviteOpen(false)
-            await Promise.all([loadAssignedEvents(), loadHomeState()])
-            if (accept) {
-                navigate(`/events/${inviteEventId}`)
+            const match = assignedEvents.find((e) => e.eventId === inviteEventId)
+            const isOpen = match && !isSelectedEnrollment(match)
+            if (accept && isOpen) {
+                // OPEN events use token book-slot, not classic RSVP accept.
+                await api.post(`/events/${inviteEventId}/book-slot`)
+                setInviteOpen(false)
+                await Promise.all([loadAssignedEvents(), loadHomeState(), refreshUser()])
+                setPassOpen(true)
+            } else {
+                await api.post(`/events/${inviteEventId}/rsvp`, { accept })
+                setInviteOpen(false)
+                await Promise.all([loadAssignedEvents(), loadHomeState()])
+                if (accept) {
+                    navigate(`/events/${inviteEventId}`)
+                }
             }
         } catch {
-            // keep modal open
+            // keep modal open — OPEN book-slot may fail if steps/tokens incomplete
         } finally {
             setRsvpLoading(false)
         }
@@ -278,15 +288,21 @@ export default function Home() {
             }
         }
         setPopupNotif(null)
+        await Promise.all([loadAssignedEvents(), loadHomeState()])
         if (notif?.eventId) {
-            const match = assignedEvents.find((e) => e.eventId === notif.eventId)
-            if (!match || isSelectedEnrollment(match)) {
-                await openInvitation(notif.eventId)
-                await loadAssignedEvents()
-                return
+            // Prefer latest assigned list after reload for enrollment-type routing.
+            try {
+                const res = await api.get('/events/my')
+                const latest = Array.isArray(res.data) ? res.data : []
+                setAssignedEvents(latest)
+                const match = latest.find((e) => e.eventId === notif.eventId)
+                if (match && isSelectedEnrollment(match)) {
+                    await openInvitation(notif.eventId)
+                }
+            } catch {
+                // ignore — OPEN unlock / home-state already refreshed
             }
         }
-        await loadHomeState()
     }
 
     const dismissNotif = async (notif) => {
