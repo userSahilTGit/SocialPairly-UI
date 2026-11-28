@@ -6347,6 +6347,13 @@ button.ob-status-chip { cursor: pointer; }
   gap: 0.5rem;
   justify-content: center;
 }
+.sp-profile-pronouns {
+  font-weight: 600;
+  color: #334155;
+}
+.sp-btn-outline-icon {
+  color: #7c3aed;
+}
 @media (min-width: 640px) {
   .sp-profile-meta { justify-content: flex-start; }
 }

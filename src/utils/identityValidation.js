@@ -766,11 +766,54 @@ function resolvePostalRegex(form, countryCode, refData) {
 /** US ZIP: 12345 or 12345-6789 */
 export const US_ZIP_REGEX = /^[0-9]{5}(-[0-9]{4})?$/
 
-/** Keep only valid ZIP typing (max 5 or 5+4). */
-export function formatZipInput(value) {
-  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 9)
-  if (digits.length <= 5) return digits
-  return `${digits.slice(0, 5)}-${digits.slice(5)}`
+/** India PIN: exactly 6 digits, first digit 1-9. */
+export const IN_PIN_REGEX = /^[1-9][0-9]{5}$/
+
+/**
+ * Format postal input for the selected country.
+ * US keeps ZIP / ZIP+4 hyphen formatting; India keeps 6 digits with no hyphen.
+ */
+export function formatZipInput(value, countryCode) {
+  const code = String(countryCode ?? '').trim().toUpperCase()
+  const raw = String(value ?? '')
+
+  if (!code || code === 'US') {
+    const digits = raw.replace(/\D/g, '').slice(0, 9)
+    if (digits.length <= 5) return digits
+    return `${digits.slice(0, 5)}-${digits.slice(5)}`
+  }
+
+  if (code === 'IN') {
+    return raw.replace(/\D/g, '').slice(0, 6)
+  }
+
+  if (code === 'CA' || code === 'GB') {
+    return raw.replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().slice(0, 10)
+  }
+
+  // Most other countries: digits only, no US-style hyphen insertion.
+  const compact = raw.replace(/\s+/g, '').replace(/-/g, '')
+  if (/^\d+$/.test(compact)) {
+    return compact.slice(0, 10)
+  }
+  return raw.replace(/[^A-Za-z0-9 -]/g, '').slice(0, 12)
+}
+
+export function postalPlaceholder(countryCode) {
+  const code = String(countryCode ?? '').trim().toUpperCase()
+  if (code === 'IN') return 'e.g. 600032'
+  if (code === 'CA') return 'e.g. A1A 1A1'
+  if (code === 'GB') return 'e.g. SW1A 1AA'
+  if (code && code !== 'US') return 'Postal / zip code'
+  return '12345 or 12345-6789'
+}
+
+export function postalMaxLength(countryCode) {
+  const code = String(countryCode ?? '').trim().toUpperCase()
+  if (code === 'IN') return 6
+  if (code === 'CA' || code === 'GB') return 10
+  if (code && code !== 'US') return 12
+  return 10
 }
 
 function validatePostal(postalCode, countryCode, form, refData, key, errors) {
