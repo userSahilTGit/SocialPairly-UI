@@ -1,9 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import VipPassModal from '../components/VipPassModal'
+import EventInvitationModal from '../components/EventInvitationModal'
 import api from '../api/axios'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+    Calendar,
     Check,
     Gem,
     Lock,
@@ -61,6 +63,21 @@ function formatDateTime(dateStr, timeStr) {
     } catch {
         return `${dateStr}${time ? ` • ${time}` : ''}`
     }
+}
+
+function statusLabel(rsvpStatus) {
+    switch (rsvpStatus) {
+        case 'pending': return 'ACTION REQUIRED • INVITATION RECEIVED'
+        case 'accepted': return '✔ Invitation Accepted'
+        case 'checked_in': return '✔ Checked In'
+        case 'declined': return 'Declined'
+        default: return rsvpStatus
+    }
+}
+
+function isSelectedEnrollment(event) {
+    const type = String(event?.enrollmentType || 'SELECTED').toUpperCase()
+    return type !== 'OPEN'
 }
 
 function useCountdown(targetIso) {
@@ -122,10 +139,25 @@ export default function Home() {
     const [bookError, setBookError] = useState('')
     const [popupNotif, setPopupNotif] = useState(null)
     const [phoneSkipped, setPhoneSkipped] = useState(() => readPhoneUnlockSkipped(user?.id))
+    const [assignedEvents, setAssignedEvents] = useState([])
+    const [inviteOpen, setInviteOpen] = useState(false)
+    const [inviteEventId, setInviteEventId] = useState(null)
+    const [invitation, setInvitation] = useState(null)
+    const [inviteLoading, setInviteLoading] = useState(false)
+    const [rsvpLoading, setRsvpLoading] = useState(false)
 
     useEffect(() => {
         setPhoneSkipped(readPhoneUnlockSkipped(user?.id))
     }, [user?.id])
+
+    const loadAssignedEvents = useCallback(async () => {
+        try {
+            const res = await api.get('/events/my')
+            setAssignedEvents(Array.isArray(res.data) ? res.data : [])
+        } catch {
+            setAssignedEvents([])
+        }
+    }, [])
 
     const loadHomeState = useCallback(async () => {
         try {
@@ -142,8 +174,9 @@ export default function Home() {
 
     useEffect(() => {
         loadHomeState()
+        loadAssignedEvents()
         refreshUser().catch(() => {})
-    }, [loadHomeState, refreshUser])
+    }, [loadHomeState, loadAssignedEvents, refreshUser])
 
     const phase = homeState?.phase || 'NONE'
     const steps = homeState?.unlockSteps
@@ -204,6 +237,38 @@ export default function Home() {
         }
     }
 
+    const openInvitation = async (eventId) => {
+        setInviteEventId(eventId)
+        setInviteOpen(true)
+        setInviteLoading(true)
+        setInvitation(null)
+        try {
+            const res = await api.get(`/events/${eventId}/invitation`)
+            setInvitation(res.data)
+        } catch {
+            setInvitation(null)
+        } finally {
+            setInviteLoading(false)
+        }
+    }
+
+    const handleRsvp = async (accept) => {
+        if (!inviteEventId) return
+        setRsvpLoading(true)
+        try {
+            await api.post(`/events/${inviteEventId}/rsvp`, { accept })
+            setInviteOpen(false)
+            await Promise.all([loadAssignedEvents(), loadHomeState()])
+            if (accept) {
+                navigate(`/events/${inviteEventId}`)
+            }
+        } catch {
+            // keep modal open
+        } finally {
+            setRsvpLoading(false)
+        }
+    }
+
     const openInviteFromNotif = async (notif) => {
         if (notif?.id) {
             try {
@@ -213,6 +278,14 @@ export default function Home() {
             }
         }
         setPopupNotif(null)
+        if (notif?.eventId) {
+            const match = assignedEvents.find((e) => e.eventId === notif.eventId)
+            if (!match || isSelectedEnrollment(match)) {
+                await openInvitation(notif.eventId)
+                await loadAssignedEvents()
+                return
+            }
+        }
         await loadHomeState()
     }
 
@@ -230,7 +303,13 @@ export default function Home() {
         loadHomeState()
     }
 
-    const showUnlock = (phase === 'UNLOCK' || phase === 'NONE') && steps
+    // Classic admin-assigned (SELECTED) invites — keep separate from OPEN unlock flow.
+    const selectedEvents = useMemo(
+        () => assignedEvents.filter((e) => isSelectedEnrollment(e) && e.rsvpStatus !== 'declined'),
+        [assignedEvents],
+    )
+
+    const showUnlock = phase === 'UNLOCK' && steps && featured
     const showCountdown = phase === 'COUNTDOWN' && featured
     const showLive = phase === 'LIVE' && featured
 
@@ -540,6 +619,60 @@ export default function Home() {
                             </aside>
                         </div>
                     )}
+
+                    {!loading && selectedEvents.length > 0 && (
+                        <div className="home-events-section">
+                            <div className="home-events-head">
+                                <h3>Your Assigned Events &amp; Matched Groups</h3>
+                                <span className="home-events-active">
+                                    {selectedEvents.length} Event{selectedEvents.length !== 1 ? 's' : ''} Active
+                                </span>
+                            </div>
+
+                            {selectedEvents.map((ev) => (
+                                <div key={ev.eventId} className="home-event-tile">
+                                    <div className="home-event-tile-main">
+                                        <div className="home-event-badges">
+                                            <span className={`home-event-status ${ev.rsvpStatus}`}>
+                                                {statusLabel(ev.rsvpStatus)}
+                                            </span>
+                                        </div>
+                                        <h4 className="home-event-title">{ev.title}</h4>
+                                        <div className="home-event-meta">
+                                            <span><Calendar size={14} /> {formatDateTime(ev.eventDate, ev.eventTime)}</span>
+                                            <span><MapPin size={14} /> {ev.venueName}</span>
+                                        </div>
+                                    </div>
+                                    {ev.rsvpStatus === 'pending' ? (
+                                        <button
+                                            type="button"
+                                            className="home-event-action"
+                                            onClick={() => openInvitation(ev.eventId)}
+                                        >
+                                            View Invitation Details
+                                        </button>
+                                    ) : (ev.rsvpStatus === 'accepted' || ev.rsvpStatus === 'checked_in') ? (
+                                        <button
+                                            type="button"
+                                            className="home-event-action"
+                                            onClick={() => navigate(`/events/${ev.eventId}`)}
+                                        >
+                                            <UserSearch size={16} /> Enter Event &amp; Browse Profiles
+                                        </button>
+                                    ) : null}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {!loading && !showUnlock && !showCountdown && !showLive && selectedEvents.length === 0 && (
+                        <div className="coming-soon-card">
+                            <p className="coming-soon-text">
+                                No event invitations yet — check back after an admin assigns you to a group,
+                                or when an open event is published near you.
+                            </p>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -548,6 +681,15 @@ export default function Home() {
                 pass={vipPass}
                 onClose={() => setPassOpen(false)}
                 onDone={() => setPassOpen(false)}
+            />
+
+            <EventInvitationModal
+                open={inviteOpen}
+                invitation={invitation}
+                loading={inviteLoading || rsvpLoading}
+                onAccept={() => handleRsvp(true)}
+                onDecline={() => handleRsvp(false)}
+                onClose={() => !rsvpLoading && setInviteOpen(false)}
             />
 
             {popupNotif && (

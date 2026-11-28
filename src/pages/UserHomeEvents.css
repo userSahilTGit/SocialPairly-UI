@@ -1345,3 +1345,35 @@
 .dark .home-event-popup p {
   color: #94a3b8;
 }
+
+[data-theme='dark'] .home-events-head h3,
+[data-theme='dark'] .home-event-title,
+.dark .home-events-head h3,
+.dark .home-event-title {
+  color: #f8fafc;
+}
+
+[data-theme='dark'] .home-events-active,
+[data-theme='dark'] .home-event-meta,
+[data-theme='dark'] .coming-soon-text,
+.dark .home-events-active,
+.dark .home-event-meta,
+.dark .coming-soon-text {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .home-event-status.pending {
+  background: rgba(124, 58, 237, 0.22);
+  color: #ddd6fe;
+}
+
+[data-theme='dark'] .home-event-status.accepted,
+[data-theme='dark'] .home-event-status.checked_in {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+[data-theme='dark'] .home-event-action {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #fff;
+}
