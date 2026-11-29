@@ -5,6 +5,20 @@ import { isEmployeeUser } from './employeeAccess'
 export const SUBSCRIPTION_CHANGED_EVENT = 'sp:subscription-changed'
 const PREMIUM_STORAGE_PREFIX = 'sp_premium_member:'
 
+/** Share one in-flight /subscriptions/current across Navbar, FAB, and Subscriptions page. */
+let currentSubscriptionInflight = null
+
+export function fetchCurrentSubscriptionApi() {
+  if (!currentSubscriptionInflight) {
+    currentSubscriptionInflight = api
+      .get('/subscriptions/current')
+      .finally(() => {
+        currentSubscriptionInflight = null
+      })
+  }
+  return currentSubscriptionInflight
+}
+
 function resolveUserStorageKey(user) {
   if (!user) return null
   const id = user.id ?? user.userId
@@ -103,7 +117,6 @@ export function usePremiumStatus(user) {
 
   const userIdentityKey = resolveUserStorageKey(user) || ''
   const isStaff = !user || isEmployeeUser(user)
-  const subscriptionDetails = String(user?.subscriptionDetails || '').trim().toLowerCase()
 
   const [state, setState] = useState(() => readCachedPremiumStatus(user))
 
@@ -123,7 +136,7 @@ export function usePremiumStatus(user) {
       return cached.isPremium
     }
     try {
-      const { data } = await api.get('/subscriptions/current')
+      const { data } = await fetchCurrentSubscriptionApi()
       const active = isActiveSubscriptionPayload(data)
       writeCachedPremiumStatus(currentUser, active)
       updateState({ isPremium: active, resolved: true })
@@ -133,7 +146,19 @@ export function usePremiumStatus(user) {
       updateState({ isPremium: cached.isPremium, resolved: true })
       return cached.isPremium
     }
-  }, [userIdentityKey, isStaff, subscriptionDetails, updateState])
+  }, [updateState])
+
+  // Keep hook in sync when /users/me already reports subscriptionDetails — no extra /current.
+  useEffect(() => {
+    const details = String(user?.subscriptionDetails || '').trim().toLowerCase()
+    if (details === 'subscribed') {
+      writeCachedPremiumStatus(user, true)
+      updateState({ isPremium: true, resolved: true })
+    } else if (details === 'unsubscribed') {
+      writeCachedPremiumStatus(user, false)
+      updateState({ isPremium: false, resolved: true })
+    }
+  }, [user?.subscriptionDetails, userIdentityKey, updateState, user])
 
   useEffect(() => {
     const currentUser = userRef.current
@@ -148,7 +173,7 @@ export function usePremiumStatus(user) {
     if (typeof api?.get === 'function') {
       ;(async () => {
         try {
-          const { data } = await api.get('/subscriptions/current')
+          const { data } = await fetchCurrentSubscriptionApi()
           if (cancelled) return
           const active = isActiveSubscriptionPayload(data)
           writeCachedPremiumStatus(userRef.current, active)
@@ -170,6 +195,8 @@ export function usePremiumStatus(user) {
       if (typeof explicit === 'boolean') {
         writeCachedPremiumStatus(userRef.current, explicit)
         updateState({ isPremium: explicit, resolved: true })
+        // Explicit notify already carries the truth — skip a redundant /current round-trip.
+        return
       }
       refreshPremiumStatus()
     }
@@ -185,7 +212,7 @@ export function usePremiumStatus(user) {
       window.removeEventListener(SUBSCRIPTION_CHANGED_EVENT, handleSubscriptionEvent)
       window.removeEventListener('focus', handleWindowFocus)
     }
-  }, [userIdentityKey, isStaff, subscriptionDetails, refreshPremiumStatus, updateState])
+  }, [userIdentityKey, isStaff, refreshPremiumStatus, updateState])
 
   return {
     isPremium: state.isPremium,

@@ -49,6 +49,8 @@ import {
   residenceDurationLabel,
   validateIdentityForm,
   formatZipInput,
+  postalPlaceholder,
+  postalMaxLength,
   US_ZIP_REGEX,
   resolveAdditionalNationalities,
   formatAdditionalNationalitiesText,
@@ -226,6 +228,18 @@ export default function IdentityBackgroundPage() {
         (c) => c.code === mapped.currentResidence.countryCode,
       )
       if (country?.postalRegex) mapped._countryPostalRegex = country.postalRegex
+      if (mapped?.currentResidence) {
+        mapped.currentResidence.postalCode = formatZipInput(
+          mapped.currentResidence.postalCode,
+          mapped.currentResidence.countryCode,
+        )
+      }
+      if (Array.isArray(mapped?.previousAddresses)) {
+        mapped.previousAddresses = mapped.previousAddresses.map((row) => ({
+          ...row,
+          postalCode: formatZipInput(row.postalCode, row.countryCode),
+        }))
+      }
       setRefData(refRes.data || {})
       setEditMode(!!data.identityPage1Complete)
       setForm(mapped)
@@ -346,7 +360,11 @@ export default function IdentityBackgroundPage() {
     const country = countries.find((c) => c.code === countryCode)
     setForm((prev) => ({
       ...prev,
-      currentResidence: { ...prev.currentResidence, countryCode },
+      currentResidence: {
+        ...prev.currentResidence,
+        countryCode,
+        postalCode: formatZipInput(prev.currentResidence.postalCode, countryCode),
+      },
       _countryPostalRegex: country?.postalRegex || '',
     }))
   }
@@ -380,7 +398,11 @@ export default function IdentityBackgroundPage() {
   const updatePreviousAddress = (index, field, value) => {
     setForm((prev) => {
       const rows = [...prev.previousAddresses]
-      rows[index] = { ...rows[index], [field]: value }
+      const nextRow = { ...rows[index], [field]: value }
+      if (field === 'countryCode') {
+        nextRow.postalCode = formatZipInput(nextRow.postalCode, value)
+      }
+      rows[index] = nextRow
       return { ...prev, previousAddresses: rows }
     })
   }
@@ -1174,11 +1196,13 @@ export default function IdentityBackgroundPage() {
             <input
               name="postalCode"
               value={form.currentResidence.postalCode}
-              onChange={(e) => patchSection('currentResidence', { postalCode: formatZipInput(e.target.value) })}
+              onChange={(e) => patchSection('currentResidence', {
+                postalCode: formatZipInput(e.target.value, form.currentResidence.countryCode),
+              })}
               autoComplete="postal-code"
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="12345 or 12345-6789"
+              inputMode={['CA', 'GB'].includes(form.currentResidence.countryCode) ? 'text' : 'numeric'}
+              maxLength={postalMaxLength(form.currentResidence.countryCode)}
+              placeholder={postalPlaceholder(form.currentResidence.countryCode)}
               aria-label="Zip code"
               {...inputA11y('currentResidence.postalCode', { required: true })}
             />
@@ -1324,11 +1348,15 @@ export default function IdentityBackgroundPage() {
                 <span>Zip code</span>
                 <input
                   value={row.postalCode}
-                  onChange={(e) => updatePreviousAddress(idx, 'postalCode', formatZipInput(e.target.value))}
+                  onChange={(e) => updatePreviousAddress(
+                    idx,
+                    'postalCode',
+                    formatZipInput(e.target.value, row.countryCode),
+                  )}
                   autoComplete="postal-code"
-                  inputMode="numeric"
-                  maxLength={10}
-                  placeholder="12345 or 12345-6789"
+                  inputMode={['CA', 'GB'].includes(row.countryCode) ? 'text' : 'numeric'}
+                  maxLength={postalMaxLength(row.countryCode)}
+                  placeholder={postalPlaceholder(row.countryCode)}
                   aria-label={`Previous address ${idx + 1} zip code`}
                   {...inputA11y(`previousAddresses.${idx}.postalCode`)}
                 />

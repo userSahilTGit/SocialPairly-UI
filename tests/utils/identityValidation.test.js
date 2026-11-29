@@ -448,10 +448,13 @@ describe('validateIdentityForm', () => {
     expect(withRef['currentResidence.postalCode']).toMatch(/Zip code must be 5 digits/)
   })
 
-  it('formats zip input to 5 or 5-4 digits', () => {
+  it('formats zip input by country (US hyphen, India 6 digits)', () => {
     expect(formatZipInput('123456789012')).toBe('12345-6789')
     expect(formatZipInput('abc12-345')).toBe('12345')
     expect(formatZipInput('90210')).toBe('90210')
+    expect(formatZipInput('600032', 'IN')).toBe('600032')
+    expect(formatZipInput('60003-2', 'IN')).toBe('600032')
+    expect(formatZipInput('060032', 'IN')).toBe('060032')
   })
 
   it('validates previous address dates, postal, education years, and nationality dupes', () => {

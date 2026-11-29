@@ -32,6 +32,13 @@ const EMPTY_FORM = {
     stateCode: '',
     fipsCode: '',
     eventPerks: [],
+    enrollmentType: 'SELECTED',
+    tokenCost: 500,
+    maleSlotLimit: 20,
+    femaleSlotLimit: 20,
+    venueLatitude: '',
+    venueLongitude: '',
+    notifyRadiusMiles: 100,
 }
 
 const EMPTY_FILTERS = {
@@ -69,6 +76,9 @@ function formatDateTime(dateStr, timeStr) {
 
 function buildPayload(form, memberIds, notifyParticipants = false) {
     const allPerks = [...new Set(form.eventPerks || [])]
+    const enrollmentType = form.enrollmentType === 'OPEN' ? 'OPEN' : 'SELECTED'
+    const lat = form.venueLatitude === '' || form.venueLatitude == null ? null : Number(form.venueLatitude)
+    const lng = form.venueLongitude === '' || form.venueLongitude == null ? null : Number(form.venueLongitude)
 
     return {
         title: form.title,
@@ -80,8 +90,15 @@ function buildPayload(form, memberIds, notifyParticipants = false) {
         stateCode: form.stateCode.toUpperCase(),
         fipsCode: form.fipsCode,
         eventPerks: allPerks,
-        memberUserIds: memberIds,
+        memberUserIds: enrollmentType === 'OPEN' ? [] : memberIds,
         notifyParticipants,
+        enrollmentType,
+        tokenCost: Number(form.tokenCost) || 0,
+        maleSlotLimit: form.maleSlotLimit === '' || form.maleSlotLimit == null ? null : Number(form.maleSlotLimit),
+        femaleSlotLimit: form.femaleSlotLimit === '' || form.femaleSlotLimit == null ? null : Number(form.femaleSlotLimit),
+        venueLatitude: lat,
+        venueLongitude: lng,
+        notifyRadiusMiles: Number(form.notifyRadiusMiles) || 100,
     }
 }
 
@@ -251,6 +268,13 @@ export default function AdminEvents() {
             fipsCode,
             eventPerks: [...(detail.eventPerks || [])],
             customPerksText: '',
+            enrollmentType: detail.enrollmentType || 'SELECTED',
+            tokenCost: detail.tokenCost ?? 0,
+            maleSlotLimit: detail.maleSlotLimit ?? '',
+            femaleSlotLimit: detail.femaleSlotLimit ?? '',
+            venueLatitude: detail.venueLatitude ?? '',
+            venueLongitude: detail.venueLongitude ?? '',
+            notifyRadiusMiles: detail.notifyRadiusMiles ?? 100,
         })
         setSelectedMembers(new Set(detail.participants.map((p) => p.userId)))
         setMessage({ type: '', text: '' })
@@ -315,7 +339,17 @@ export default function AdminEvents() {
         if (!form.eventTime) return 'Event time is required'
         if (!/^[A-Za-z]{2}$/.test(form.stateCode.trim())) return 'State code must be 2 letters'
         if (!/^\d{5}$/.test(form.fipsCode.trim())) return 'FIPS code must be 5 digits'
-        if (selectedMembers.size === 0) return 'Select at least one member'
+        if (form.tokenCost === '' || Number(form.tokenCost) < 0) return 'Token cost must be 0 or more'
+        if (form.enrollmentType === 'OPEN') {
+            if (form.venueLatitude === '' || form.venueLongitude === '') {
+                return 'Open events require venue latitude and longitude'
+            }
+            if (Number.isNaN(Number(form.venueLatitude)) || Number.isNaN(Number(form.venueLongitude))) {
+                return 'Venue coordinates must be valid numbers'
+            }
+        } else if (selectedMembers.size === 0) {
+            return 'Select at least one member'
+        }
         return null
     }
 
@@ -415,8 +449,14 @@ export default function AdminEvents() {
                 const res = await api.post('/admin/events', payload)
                 eventId = res.data.id
             }
-            await api.post(`/admin/events/${eventId}/publish`)
-            setMessage({ type: 'success', text: 'Event published — invitation emails sent' })
+            const published = await api.post(`/admin/events/${eventId}/publish`)
+            const notified = published?.data?.memberCount ?? 0
+            setMessage({
+                type: 'success',
+                text: form.enrollmentType === 'OPEN'
+                    ? `Event published. ${notified} user(s) currently in radius were notified; new users in range will be invited automatically.`
+                    : 'Event published — invitation emails sent',
+            })
             await refreshAfterSave(eventId)
         } catch (err) {
             setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to publish event' })
@@ -603,8 +643,14 @@ export default function AdminEvents() {
                                                             onClick={async () => {
                                                                 setSaving(true)
                                                                 try {
-                                                                    await api.post(`/admin/events/${eventDetail.id}/publish`)
-                                                                    setMessage({ type: 'success', text: 'Event published — invitation emails sent' })
+                                                                    const published = await api.post(`/admin/events/${eventDetail.id}/publish`)
+                                                                    const notified = published?.data?.memberCount ?? 0
+                                                                    setMessage({
+                                                                        type: 'success',
+                                                                        text: eventDetail.enrollmentType === 'OPEN'
+                                                                            ? `Event published. ${notified} user(s) currently in radius were notified; new users in range will be invited automatically.`
+                                                                            : 'Event published — invitation emails sent',
+                                                                    })
                                                                     await refreshAfterSave(eventDetail.id)
                                                                 } catch (err) {
                                                                     setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to publish' })
@@ -738,6 +784,94 @@ export default function AdminEvents() {
                                     onChange={(e) => setForm({ ...form, title: e.target.value })}
                                 />
                             </div>
+
+                            <div className="events-form-row">
+                                <div className="events-form-group">
+                                    <label className="events-form-label">Enrollment type</label>
+                                    <select
+                                        className="events-form-input"
+                                        value={form.enrollmentType}
+                                        onChange={(e) => setForm({ ...form, enrollmentType: e.target.value })}
+                                        disabled={builderMode === 'edit' && editingEventStatus === 'published'}
+                                    >
+                                        <option value="SELECTED">Selected users (invite list)</option>
+                                        <option value="OPEN">Open (notify all within radius)</option>
+                                    </select>
+                                </div>
+                                <div className="events-form-group">
+                                    <label className="events-form-label">Tokens to book a slot</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        className="events-form-input"
+                                        value={form.tokenCost}
+                                        onChange={(e) => setForm({ ...form, tokenCost: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="events-form-row">
+                                <div className="events-form-group">
+                                    <label className="events-form-label">Male slot limit</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        className="events-form-input"
+                                        placeholder="e.g. 20"
+                                        value={form.maleSlotLimit}
+                                        onChange={(e) => setForm({ ...form, maleSlotLimit: e.target.value })}
+                                    />
+                                </div>
+                                <div className="events-form-group">
+                                    <label className="events-form-label">Female slot limit</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        className="events-form-input"
+                                        placeholder="e.g. 20"
+                                        value={form.femaleSlotLimit}
+                                        onChange={(e) => setForm({ ...form, femaleSlotLimit: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+
+                            {form.enrollmentType === 'OPEN' && (
+                                <div className="events-form-row">
+                                    <div className="events-form-group">
+                                        <label className="events-form-label">Venue latitude</label>
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            className="events-form-input"
+                                            placeholder="e.g. 13.0827"
+                                            value={form.venueLatitude}
+                                            onChange={(e) => setForm({ ...form, venueLatitude: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="events-form-group">
+                                        <label className="events-form-label">Venue longitude</label>
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            className="events-form-input"
+                                            placeholder="e.g. 80.2707"
+                                            value={form.venueLongitude}
+                                            onChange={(e) => setForm({ ...form, venueLongitude: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="events-form-group">
+                                        <label className="events-form-label">Notify radius (miles, max 100)</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="100"
+                                            className="events-form-input"
+                                            value={form.notifyRadiusMiles}
+                                            onChange={(e) => setForm({ ...form, notifyRadiusMiles: e.target.value })}
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="events-form-row">
                                 <div className="events-form-group">
@@ -878,6 +1012,11 @@ export default function AdminEvents() {
                                 </div>
                             </div>
 
+                            {form.enrollmentType === 'OPEN' ? (
+                                <div className="events-alert" style={{ marginTop: 16 }}>
+                                    Open events can be published even with zero users in range. Everyone already in the radius (paid + unpaid) is emailed and notified on publish; later registrants who fall inside the radius are invited automatically when their location is available, so they can still unlock and book a slot.
+                                </div>
+                            ) : (
                             <div className="events-members-picker">
                                 <div className="events-members-picker-header">
                                     <h3>Select &amp; Assign Group Members</h3>
@@ -998,6 +1137,7 @@ export default function AdminEvents() {
                                     ))}
                                 </div>
                             </div>
+                            )}
 
                             {editingEventStatus === 'published' && (
                                 <div className="events-live-notify-banner">
