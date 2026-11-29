@@ -154,13 +154,29 @@ export async function injectBrowserSession(page, { token, user, continueLater = 
       sessionStorage.removeItem('token')
       sessionStorage.removeItem('user')
       if (later) {
+        // Bypass optional gates so smoke can exercise nav/logout without modal overlays.
         sessionStorage.setItem('sp_identity_continue_later', '1')
+        sessionStorage.setItem('sp_phone_verify_remind_later', '1')
       } else {
         sessionStorage.removeItem('sp_identity_continue_later')
+        sessionStorage.removeItem('sp_phone_verify_remind_later')
       }
     },
     { token, user, continueLater },
   )
+}
+
+/** Close optional phone-verify dialog if it is blocking the page. */
+export async function dismissPhoneVerifyModal(page) {
+  const dialog = page.getByRole('dialog', { name: /mobile number/i })
+  if (!(await dialog.isVisible().catch(() => false))) return
+  const later = dialog.getByRole('button', { name: /remind me later/i })
+  if (await later.isVisible().catch(() => false)) {
+    await later.click()
+  } else {
+    await dialog.getByRole('button', { name: /^close$/i }).click()
+  }
+  await expect(dialog).toBeHidden({ timeout: 5_000 })
 }
 
 /** UI: fill Sign In form and submit; wait until we leave /signin. */

@@ -11,7 +11,11 @@ import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import { downloadReceiptPdf } from '../utils/downloadReceiptPdf'
 import { logClientError } from '../utils/safeLog'
-import { notifySubscriptionChanged } from '../utils/subscriptionStatus'
+import {
+  fetchCurrentSubscriptionApi,
+  isActiveSubscriptionPayload,
+  notifySubscriptionChanged,
+} from '../utils/subscriptionStatus'
 import './Subscriptions.css'
 
 export default function Subscriptions() {
@@ -49,6 +53,10 @@ export default function Subscriptions() {
   const confirmSessionHandledRef = useRef(false)
   const refreshUserRef = useRef(refreshUser)
   refreshUserRef.current = refreshUser
+  const userRef = useRef(user)
+  userRef.current = user
+  /** Avoid refreshUser→user change→effect remount loops after an active /current. */
+  const didSyncUserForActiveSubRef = useRef(false)
 
   const paymentResult = searchParams.get('payment')
   const sessionId = searchParams.get('session_id')
@@ -99,15 +107,17 @@ export default function Subscriptions() {
     }
   }, [])
 
-  const fetchCurrentSubscription = useCallback(async () => {
+  const fetchCurrentSubscription = useCallback(async ({ syncUser = false } = {}) => {
     try {
-      const { data } = await api.get('/subscriptions/current')
-      if (data && data.active === false) {
-        notifySubscriptionChanged(false, user)
+      const { data } = await fetchCurrentSubscriptionApi()
+      if (!isActiveSubscriptionPayload(data)) {
+        didSyncUserForActiveSubRef.current = false
+        notifySubscriptionChanged(false, userRef.current)
         return null
       }
-      if (data && data.active !== false) {
-        notifySubscriptionChanged(true, user)
+      notifySubscriptionChanged(true, userRef.current)
+      if (syncUser && !didSyncUserForActiveSubRef.current) {
+        didSyncUserForActiveSubRef.current = true
         try {
           await refreshUserRef.current()
         } catch {
@@ -119,7 +129,7 @@ export default function Subscriptions() {
       logClientError('Failed to load current subscription', err)
       return null
     }
-  }, [user])
+  }, [])
 
   const fetchLatestPaymentStatus = useCallback(async () => {
     try {
@@ -193,11 +203,14 @@ export default function Subscriptions() {
 
     let cancelled = false
 
-    fetchCurrentSubscription().then((subscription) => {
+    // syncUser once so token/subscriptionDetails update without remounting this effect
+    fetchCurrentSubscription({ syncUser: true }).then((subscription) => {
       if (cancelled) return
       if (subscription) {
         setCurrentSubscription(subscription)
         setShowSubscriptionBanner(true)
+      } else {
+        setCurrentSubscription(null)
       }
       setSubscriptionResolved(true)
     }).catch(() => {
@@ -284,7 +297,8 @@ export default function Subscriptions() {
         const { data } = await api.post('/payment/confirm-session', { sessionId })
 
         if (data?.subscription) {
-          notifySubscriptionChanged(true, user)
+          didSyncUserForActiveSubRef.current = true
+          notifySubscriptionChanged(true, userRef.current)
           setPendingSubscription(data.subscription)
           try {
             await refreshUserRef.current()
