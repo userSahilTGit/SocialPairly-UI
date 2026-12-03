@@ -331,6 +331,17 @@
   color: var(--text);
 }
 
+[data-theme="dark"] .sp-profile-next-step {
+  border-color: rgba(167, 139, 250, 0.35);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.18), rgba(225, 29, 72, 0.12));
+}
+[data-theme="dark"] .sp-profile-next-step h2 {
+  color: #f1f5f9;
+}
+[data-theme="dark"] .sp-profile-next-step p {
+  color: #94a3b8;
+}
+
 [data-theme="dark"] .breadcrumb-tag,
 [data-theme="dark"] .admin-access-header .breadcrumb-tag,
 [data-theme="dark"] .admin-cs-header .breadcrumb-tag,

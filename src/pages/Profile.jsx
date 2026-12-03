@@ -10,8 +10,8 @@ import { readCompletionPercentage } from '../utils/profileCompletion'
 import PhoneVerifyPanel from '../components/PhoneVerifyPanel'
 import SiteFooter from '../components/SiteFooter'
 import {
-  Camera, CheckCircle2, Eye, Edit3, Images, User, Briefcase, GraduationCap,
-  MessageSquareQuote, Sliders, Heart, Users, MapPin, PhoneCall, Play,
+  Camera, CheckCircle2, ChevronRight, Eye, Edit3, Images, User, Briefcase, GraduationCap,
+  Sliders, Heart, Users, MapPin, PhoneCall, Play,
   Plus, UploadCloud, Video, X, LayoutDashboard, UserCheck, Sparkles, Shield,
 } from 'lucide-react'
 
@@ -65,11 +65,6 @@ export default function Profile() {
     interests: '',
   })
   const [educations, setEducations] = useState([emptyEducation])
-  const [questions, setQuestions] = useState([])
-  const [answers, setAnswers] = useState({})
-  const [draftAnswers, setDraftAnswers] = useState({})
-  const [editingPrompts, setEditingPrompts] = useState(false)
-  const [savingPrompts, setSavingPrompts] = useState(false)
   const [identity, setIdentity] = useState(null)
 
   const fetchUserMedia = useCallback(async () => {
@@ -86,9 +81,8 @@ export default function Profile() {
 
   const loadProfile = useCallback(async () => {
     try {
-      const [profileRes, questionsRes, identityRes, completionRes] = await Promise.all([
+      const [profileRes, identityRes, completionRes] = await Promise.all([
         api.get('/profile'),
-        api.get('/questions'),
         api.get('/onboarding/identity').catch(() => ({ data: null })),
         api.get('/profile/completion').catch(() => ({ data: null })),
       ])
@@ -127,12 +121,6 @@ export default function Profile() {
       }
 
       setIdentity(identityRes.data || null)
-      setQuestions(questionsRes.data || [])
-      const initialAnswers = {}
-      ;(questionsRes.data || []).forEach((q) => {
-        initialAnswers[q.id] = q.answerValue || ''
-      })
-      setAnswers(initialAnswers)
     } catch {
       setError('Failed to load profile data')
       // Still try to refresh completion independently so the score stays accurate
@@ -176,48 +164,6 @@ export default function Profile() {
       await Promise.all([refreshUser(), fetchUserMedia()])
     } catch (err) {
       setError(err.response?.data?.message || 'Photo upload failed')
-    }
-  }
-
-  const openPromptEditor = () => {
-    setDraftAnswers({ ...answers })
-    setEditingPrompts(true)
-    setError('')
-    setMessage('')
-  }
-
-  const handleSavePrompts = async () => {
-    if (questions.length === 0) {
-      setError('No icebreaker prompts are available yet. Please try again later.')
-      return
-    }
-    const payload = questions
-      .map((q) => ({
-        questionId: q.id,
-        answerValue: String(draftAnswers[q.id] || '').trim(),
-      }))
-      .filter((row) => row.answerValue)
-
-    if (payload.length === 0) {
-      setError('Answer at least one prompt before saving.')
-      return
-    }
-
-    setSavingPrompts(true)
-    setError('')
-    try {
-      await api.post('/questions/answers', payload)
-      const nextAnswers = { ...answers }
-      payload.forEach((row) => {
-        nextAnswers[row.questionId] = row.answerValue
-      })
-      setAnswers(nextAnswers)
-      setEditingPrompts(false)
-      setMessage('Icebreaker prompts updated')
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save icebreaker prompts')
-    } finally {
-      setSavingPrompts(false)
     }
   }
 
@@ -288,7 +234,6 @@ export default function Profile() {
     : !photoBroken && primaryMedia
       ? getMediaUrl(primaryMedia)
       : null
-  const answeredPrompts = questions.filter((q) => answers[q.id])
   const dash = (value) => value || 'Not added yet'
   const tabBtn = (id, Icon, label) => (
     <button
@@ -478,7 +423,7 @@ export default function Profile() {
         <nav className="sp-profile-tabs" aria-label="Profile sections">
           {tabBtn('overview', LayoutDashboard, 'Overview & Gallery')}
           {tabBtn('identity', UserCheck, 'Identity & Background')}
-          {tabBtn('lifestyle', Sparkles, 'Lifestyle & Prompts')}
+          {tabBtn('lifestyle', Sparkles, 'Lifestyle')}
           {tabBtn('contact', Shield, 'Contact & Privacy')}
         </nav>
 
@@ -570,33 +515,6 @@ export default function Profile() {
                 </div>
               </section>
 
-              <section className="sp-card">
-                <div className="sp-card-head">
-                  <h2><MessageSquareQuote className="w-5 h-5 text-rose-500" /> Icebreaker Prompts</h2>
-                  <button type="button" className="sp-soft-btn rose" onClick={openPromptEditor}>
-                    <Plus className="w-3.5 h-3.5" /> {answeredPrompts.length === 0 ? 'Add answers' : 'Edit'}
-                  </button>
-                </div>
-                {answeredPrompts.length === 0 ? (
-                  <div className="sp-prompt-empty">
-                    <p className="sp-muted">
-                      Icebreaker prompts help matches start a conversation with you. Answer a few short questions so people know how to break the ice.
-                    </p>
-                    <button type="button" className="sp-text-link" onClick={openPromptEditor}>
-                      Answer prompts
-                    </button>
-                  </div>
-                ) : (
-                  <div className="sp-prompts">
-                    {answeredPrompts.slice(0, 4).map((q, i) => (
-                      <div key={q.id} className={`sp-prompt ${i % 2 ? 'alt' : ''}`}>
-                        <div className="q">{q.questionText}</div>
-                        <div className="a">&ldquo;{answers[q.id]}&rdquo;</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
             </div>
 
             <aside className="sp-profile-side-col">
@@ -693,12 +611,6 @@ export default function Profile() {
                 <div className="label">Relationship Goals</div>
                 <p>{dash(marital)}{form.lifestyle ? ` · ${form.lifestyle}` : ''}</p>
               </div>
-              {answeredPrompts.slice(0, 2).map((q) => (
-                <div key={q.id} className="sp-lifestyle-tile">
-                  <div className="label">{q.questionText}</div>
-                  <p>{answers[q.id]}</p>
-                </div>
-              ))}
             </div>
           </section>
         )}
@@ -726,6 +638,21 @@ export default function Profile() {
             </section>
           </div>
         )}
+
+        <section className="sp-profile-next-step" aria-label="Next step">
+          <div>
+            <h2>Next step</h2>
+            <p>Choose a plan to unlock matching and premium features.</p>
+          </div>
+          <button
+            type="button"
+            className="sp-btn-brand"
+            onClick={() => navigate('/subscriptions')}
+          >
+            <span>Go to Subscription</span>
+            <ChevronRight className="w-4 h-4" aria-hidden />
+          </button>
+        </section>
       </main>
 
       {/* Match preview modal */}
@@ -760,75 +687,6 @@ export default function Profile() {
         onNavigate={setActiveMedia}
       />
 
-      {editingPrompts && (
-        <div className="modal-overlay active" onClick={() => !savingPrompts && setEditingPrompts(false)}>
-          <div className="sp-prompt-editor" onClick={(e) => e.stopPropagation()}>
-            <div className="sp-prompt-editor-head">
-              <div>
-                <h3>Icebreaker Prompts</h3>
-                <p>Share short answers that help others start a natural conversation with you.</p>
-              </div>
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => setEditingPrompts(false)}
-                disabled={savingPrompts}
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="sp-prompt-editor-body">
-              {questions.length === 0 ? (
-                <p className="sp-muted">No prompts are available right now. Please check back soon.</p>
-              ) : (
-                questions.map((q) => (
-                  <label key={q.id} className="sp-prompt-field">
-                    <span>{q.questionText}</span>
-                    {(q.type === 'SINGLE_CHOICE' || q.type === 'MULTI_CHOICE') && Array.isArray(q.options) && q.options.length > 0 ? (
-                      <select
-                        value={draftAnswers[q.id] || ''}
-                        onChange={(e) => setDraftAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                      >
-                        <option value="">Select an answer</option>
-                        {q.options.map((opt) => (
-                          <option key={opt} value={opt}>{opt}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <textarea
-                        rows={3}
-                        maxLength={280}
-                        value={draftAnswers[q.id] || ''}
-                        onChange={(e) => setDraftAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                        placeholder="Write a short answer"
-                      />
-                    )}
-                  </label>
-                ))
-              )}
-            </div>
-            <div className="sp-prompt-editor-footer">
-              <button
-                type="button"
-                className="sp-soft-btn purple"
-                onClick={() => setEditingPrompts(false)}
-                disabled={savingPrompts}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="sp-soft-btn rose"
-                onClick={handleSavePrompts}
-                disabled={savingPrompts || questions.length === 0}
-              >
-                {savingPrompts ? 'Saving…' : 'Save answers'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       <SiteFooter />
     </>
   )

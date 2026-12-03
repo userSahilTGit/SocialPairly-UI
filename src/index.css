@@ -6383,6 +6383,30 @@ button.ob-status-chip { cursor: pointer; }
   flex-wrap: wrap;
 }
 
+.sp-profile-next-step {
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: 1.5rem;
+  border: 1px solid #e9d5ff;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(225, 29, 72, 0.06));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.sp-profile-next-step h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #1e1b4b;
+}
+.sp-profile-next-step p {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
 .sp-btn-outline,
 .sp-btn-brand,
 .sp-soft-btn,
@@ -7440,10 +7464,14 @@ button, a, input, select, textarea {
   }
 
   .sp-profile-actions,
+  .sp-profile-next-step .sp-btn-brand,
   .sp-btn-outline,
   .sp-btn-brand {
     width: 100%;
     justify-content: center;
+  }
+  .sp-profile-next-step {
+    align-items: stretch;
   }
   .sp-profile-phone-card {
     flex-direction: column;
