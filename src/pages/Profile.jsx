@@ -323,7 +323,7 @@ export default function Profile() {
                   {identity?.pronouns && (
                     <>
                       <span>•</span>
-                      <span className="font-semibold text-slate-700">{identity.pronouns}</span>
+                      <span className="sp-profile-pronouns">{identity.pronouns}</span>
                     </>
                   )}
                 </p>
@@ -349,7 +349,7 @@ export default function Profile() {
 
             <div className="sp-profile-actions">
               <button type="button" className="sp-btn-outline" onClick={() => setShowPreview(true)}>
-                <Eye className="w-4 h-4 text-purple-600" />
+                <Eye className="w-4 h-4 sp-btn-outline-icon" />
                 <span>Match Preview</span>
               </button>
               <button

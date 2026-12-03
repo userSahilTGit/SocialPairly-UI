@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { injectBrowserSession, resolveMemberAuth } from '../helpers/auth.js'
+import { dismissPhoneVerifyModal, injectBrowserSession, resolveMemberAuth } from '../helpers/auth.js'
 import { assertFeature, smokeTitle } from '../helpers/feature.js'
 
 let member
@@ -97,6 +97,8 @@ test(smokeTitle('UI Member', 'Logout returns to sign-in'), async ({ page }) => {
   await assertFeature('UI — Logout', async () => {
     await openAsMember(page, '/')
     await expect(page).not.toHaveURL(/signin/)
+    // Optional phone modal (z-index overlay) blocks the profile menu if still open.
+    await dismissPhoneVerifyModal(page)
     await page.getByRole('button', { name: /profile menu|premium profile menu/i }).click()
     await page.locator('.dropdown-menu').getByRole('button', { name: /^logout$/i }).click()
     await expect(page).toHaveURL(/\/signin/, { timeout: 15_000 })

@@ -54,7 +54,15 @@ export default function EventWorkspace() {
             setProfiles(profilesRes.data)
             setTokenBalance(wsRes.data.tokenBalance ?? 0)
         } catch (err) {
-            if (err.response?.status === 400 || err.response?.status === 403) {
+            const status = err.response?.status
+            const apiMessage = err.response?.data?.message
+            // OPEN countdown not finished yet — stay put with a clear message instead of bouncing home.
+            if (status === 400 && apiMessage) {
+                setMessage(apiMessage)
+                setShowSubscribeCta(false)
+                return
+            }
+            if (status === 400 || status === 403) {
                 navigate('/')
             }
         } finally {
@@ -125,7 +133,12 @@ export default function EventWorkspace() {
         return (
             <>
                 <Navbar />
-                <div className="event-workspace-page"><div className="event-workspace-loading">Event not available</div></div>
+                <div className="event-workspace-page">
+                    <div className="event-workspace-loading">{message || 'Event not available'}</div>
+                    <button type="button" className="event-workspace-back" onClick={() => navigate('/')}>
+                        ← Back to Home
+                    </button>
+                </div>
             </>
         )
     }

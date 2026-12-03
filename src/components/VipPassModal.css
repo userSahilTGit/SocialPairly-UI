@@ -1,0 +1,367 @@
+.vip-pass-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.vip-pass-modal {
+  width: min(420px, 100%);
+  max-height: 94vh;
+  overflow: auto;
+  border-radius: 22px;
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.32);
+  padding: 1.1rem 1.1rem 1.25rem;
+}
+
+.vip-pass-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 0.85rem;
+}
+
+.vip-pass-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vip-pass-brand-mark {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.vip-pass-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: -0.02em;
+}
+
+.vip-pass-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #64748b;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vip-pass-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.vip-pass-preview {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(124, 58, 237, 0.12);
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(124, 58, 237, 0.12);
+}
+
+.vip-pass-hero {
+  padding: 1.15rem 1.1rem 1.25rem;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(145deg, #7c3aed 0%, #a855f7 42%, #db2777 100%);
+}
+
+.vip-pass-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vip-pass-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.25);
+}
+
+.vip-pass-photo-wrap {
+  position: relative;
+  width: 88px;
+  margin: 0.95rem auto 0.7rem;
+}
+
+.vip-pass-photo {
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 16px;
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+  display: block;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.vip-pass-photo--fallback {
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.vip-pass-verified {
+  position: absolute;
+  right: -10px;
+  bottom: -6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #22c55e;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 10px rgba(22, 163, 74, 0.35);
+}
+
+.vip-pass-name {
+  margin: 0.55rem 0 0;
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.vip-pass-member {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  opacity: 0.94;
+}
+
+.vip-pass-body {
+  padding: 0.95rem 1.05rem 1.1rem;
+  background: #fff;
+}
+
+.vip-pass-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.vip-pass-admit {
+  color: #2563eb;
+}
+
+.vip-pass-tokens {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #db2777;
+}
+
+.vip-pass-event {
+  margin: 0.75rem 0 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.vip-pass-logistics {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+}
+
+.vip-pass-logistics p {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #64748b;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.vip-pass-logistics svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #7c3aed;
+}
+
+.vip-pass-logistics p:last-child svg {
+  color: #ef4444;
+}
+
+.vip-pass-code-box {
+  margin-top: 0.95rem;
+  padding: 0.8rem 0.9rem;
+  border: 1.5px dashed #d1d5db;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: #fafafa;
+}
+
+.vip-pass-code-label {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin-bottom: 0.2rem;
+}
+
+.vip-pass-code-value {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #4f46e5;
+  letter-spacing: 0.02em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.vip-pass-copy,
+.vip-pass-primary,
+.vip-pass-secondary {
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.vip-pass-copy {
+  background: transparent;
+  color: #6366f1;
+  padding: 0.35rem 0.45rem;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.vip-pass-copy:hover {
+  color: #4338ca;
+}
+
+.vip-pass-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+
+.vip-pass-primary {
+  padding: 0.8rem 0.85rem;
+  color: #fff;
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  box-shadow: 0 10px 22px rgba(124, 58, 237, 0.28);
+}
+
+.vip-pass-primary:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.vip-pass-secondary {
+  padding: 0.8rem 0.85rem;
+  background: #f3f4f6;
+  color: #111827;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.vip-pass-download-error {
+  margin: 0.65rem 0 0;
+  color: #dc2626;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 520px) {
+  .vip-pass-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .vip-pass-meta-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+[data-theme='dark'] .vip-pass-modal,
+.dark .vip-pass-modal {
+  background: #1f2937;
+  color: #f9fafb;
+}
+
+[data-theme='dark'] .vip-pass-title,
+.dark .vip-pass-title {
+  color: #f9fafb;
+}
+
+[data-theme='dark'] .vip-pass-close,
+.dark .vip-pass-close {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .vip-pass-body,
+[data-theme='dark'] .vip-pass-preview,
+.dark .vip-pass-body,
+.dark .vip-pass-preview {
+  background: #111827;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] .vip-pass-event,
+.dark .vip-pass-event {
+  color: #f8fafc;
+}
+
+[data-theme='dark'] .vip-pass-code-box,
+.dark .vip-pass-code-box {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme='dark'] .vip-pass-secondary,
+.dark .vip-pass-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f9fafb;
+}

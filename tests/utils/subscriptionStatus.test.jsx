@@ -193,7 +193,7 @@ describe('subscriptionStatus & premium customer care routing', () => {
       expect(screen.getByTestId('probe')).toHaveTextContent('false:true')
     })
 
-    apiGet.mockResolvedValueOnce({ data: { id: 34, status: 'active' } })
+    // Explicit boolean updates cache/UI immediately without an extra /current call.
     await act(async () => {
       notifySubscriptionChanged(true, mockUser)
     })
