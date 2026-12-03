@@ -7,6 +7,8 @@ import {
   validateDob,
   validateEmail,
   validatePhoneOptional,
+  validateUsPhoneOptional,
+  US_PHONE_ERROR,
   formatSsnInput,
   validateSsn,
   residenceDurationLabel,
@@ -140,7 +142,8 @@ describe('validateEmail / phone / ssn', () => {
     expect(form._secondaryPhoneDialCode).toBe('+1')
     expect(form.homePhone).toBe('')
 
-    const errors = validateIdentityForm(form, 'SAVE_LATER', {})
+    // A locked (already established) legacy primary is not re-validated; it is sent back unchanged.
+    const errors = validateIdentityForm({ ...form, _primaryPhoneLocked: true }, 'SAVE_LATER', {})
     expect(errors.primaryPhone).toBeUndefined()
     expect(errors.secondaryPhone).toBeUndefined()
     expect(errors.homePhone).toBeUndefined()
@@ -149,6 +152,56 @@ describe('validateEmail / phone / ssn', () => {
     expect(payload.primaryPhone).toBe('+91-9836387634')
     expect(payload.secondaryPhone).toBe('+1-4081234567')
     expect(payload.homePhone).toBeNull()
+  })
+
+  it('accepts only US numbers (+1, 10 digits) for primary and secondary contacts', () => {
+    expect(validateUsPhoneOptional('')).toBeNull()
+    expect(validateUsPhoneOptional('abc123')).toMatch(/letters/i)
+    expect(validateUsPhoneOptional('4081234567')).toBeNull()
+    expect(validateUsPhoneOptional('4081234567', '+1')).toBeNull()
+    expect(validateUsPhoneOptional('14081234567')).toBeNull()
+    expect(validateUsPhoneOptional('+1 408 123 4567')).toBeNull()
+    expect(validateUsPhoneOptional('9836387634', '+91')).toBe(US_PHONE_ERROR)
+    expect(validateUsPhoneOptional('+91 98363 87634')).toBe(US_PHONE_ERROR)
+    expect(validateUsPhoneOptional('+44 7911 123456')).toBe(US_PHONE_ERROR)
+    expect(validateUsPhoneOptional('123')).toBe(US_PHONE_ERROR)
+    expect(validateUsPhoneOptional('1'.repeat(12))).toBe(US_PHONE_ERROR)
+  })
+
+  it('rejects non-US primary and secondary phones in the identity form', () => {
+    const form = {
+      ...EMPTY_IDENTITY_FORM,
+      primaryPhone: '9836387634',
+      _primaryPhoneDialCode: '+91',
+      secondaryPhone: '7911123456',
+      _secondaryPhoneDialCode: '+44',
+    }
+    const errors = validateIdentityForm(form, 'SAVE_LATER', {})
+    expect(errors.primaryPhone).toBe(US_PHONE_ERROR)
+    expect(errors.secondaryPhone).toBe(US_PHONE_ERROR)
+
+    const ok = validateIdentityForm(
+      { ...form, primaryPhone: '4081234567', _primaryPhoneDialCode: '+1', secondaryPhone: '14155550123', _secondaryPhoneDialCode: '' },
+      'SAVE_LATER',
+      {},
+    )
+    expect(ok.primaryPhone).toBeUndefined()
+    expect(ok.secondaryPhone).toBeUndefined()
+  })
+
+  it('builds US payloads for primary and secondary contacts, defaulting to +1', () => {
+    const payload = buildIdentityPayload(
+      {
+        ...EMPTY_IDENTITY_FORM,
+        primaryPhone: '(408) 123-4567',
+        _primaryPhoneDialCode: '',
+        secondaryPhone: '14155550123',
+        _secondaryPhoneDialCode: '+1',
+      },
+      'SAVE_LATER',
+    )
+    expect(payload.primaryPhone).toBe('+1-4081234567')
+    expect(payload.secondaryPhone).toBe('+1-4155550123')
   })
 
   it('validates approx year range (#1558, #1559)', () => {

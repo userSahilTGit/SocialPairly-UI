@@ -293,7 +293,7 @@ export default function AdminDashboard() {
                             <table className="dashboard-table dashboard-users-table">
                                 <thead>
                                     <tr>
-                                        <th className="col-id">ID</th>
+                                        <th className="col-id">User ID</th>
                                         <th className="col-name">Name</th>
                                         <th className="col-email">Email</th>
                                         <th className="col-phone">Phone</th>

@@ -584,10 +584,14 @@ export default function IdentityBackgroundPage() {
       : field === 'secondaryPhone'
         ? '_secondaryPhoneDialCode'
         : '_homePhoneDialCode'
+    const usOnly = field === 'primaryPhone' || field === 'secondaryPhone'
     setForm((prev) => ({
       ...prev,
       [field]: parsed.value,
-      ...(parsed.dialCode ? { [dialKey]: parsed.dialCode } : {}),
+      // Primary/secondary are US-only: typing plain digits means +1; a pasted +CC stays so validation can reject it.
+      ...(parsed.dialCode
+        ? { [dialKey]: parsed.dialCode }
+        : usOnly ? { [dialKey]: '+1' } : {}),
     }))
   }
 
@@ -614,6 +618,7 @@ export default function IdentityBackgroundPage() {
     const additionalNationalities = syncAdditionalNationalities(additionalNationalitiesText)
     const formForSubmit = {
       ...form,
+      _primaryPhoneLocked: primaryPhoneLocked,
       nationality: {
         ...form.nationality,
         additionalNationalities,
@@ -1077,7 +1082,7 @@ export default function IdentityBackgroundPage() {
                 onChange={onPhoneChange('primaryPhone')}
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="10-digit phone number"
+                placeholder="US number (+1), 10 digits"
                 readOnly={primaryPhoneLocked}
                 aria-readonly={primaryPhoneLocked}
                 className={primaryPhoneLocked ? 'ob-input-locked' : undefined}
@@ -1104,7 +1109,7 @@ export default function IdentityBackgroundPage() {
                 onChange={onPhoneChange('secondaryPhone')}
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="10-digit phone number"
+                placeholder="US number (+1), 10 digits"
                 {...inputA11y('secondaryPhone')}
               />
               <div className="ob-contact-meta ob-contact-meta--tall">

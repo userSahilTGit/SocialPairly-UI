@@ -535,6 +535,34 @@ export function validatePhoneOptional(value) {
   return 'Enter a valid 10-digit phone number (e.g. +(1) 408 123 4567)'
 }
 
+export const US_PHONE_ERROR = 'Enter a valid US phone number (+1 followed by 10 digits, e.g. (408) 123-4567)'
+export const US_DIAL_CODE = '+1'
+
+function isUsDialCode(dialCode) {
+  const cc = String(dialCode ?? '').replace(/\D/g, '')
+  return !cc || cc === '1'
+}
+
+/** Strips a leading US country digit from an 11-digit number so only the 10 national digits remain. */
+function usNationalDigits(raw, dialCode) {
+  let digits = String(raw ?? '').replace(/\D/g, '')
+  if (isUsDialCode(dialCode) && digits.length === 11 && digits.startsWith('1')) {
+    digits = digits.slice(1)
+  }
+  return digits
+}
+
+/** Primary and secondary contact numbers must be US numbers (+1 and exactly 10 digits). */
+export function validateUsPhoneOptional(value, dialCode = '') {
+  const v = trimValue(value)
+  if (!v) return null
+  if (/[a-zA-Z]/.test(v)) return 'Phone number cannot contain letters'
+  if (!isUsDialCode(dialCode)) return US_PHONE_ERROR
+  const plusDigits = v.replace(/\D/g, '')
+  if (v.startsWith('+') && !plusDigits.startsWith('1')) return US_PHONE_ERROR
+  return usNationalDigits(v, dialCode).length === 10 ? null : US_PHONE_ERROR
+}
+
 /**
  * Identity contact fields show the national number only.
  * Storage values such as +91-9836387634 are split so validation sees 10 digits.
@@ -563,13 +591,18 @@ export function parseContactPhoneInput(value) {
 }
 
 /** Rebuild CountryCode-PhoneNumber for the API. Blank stays null so the stored number is unchanged. */
-export function contactPhoneForPayload(national, dialCode) {
+export function contactPhoneForPayload(national, dialCode, { usOnly = false } = {}) {
   const raw = trimValue(national)
   if (!raw) return null
   if (/^\+\d/.test(raw)) {
     const parts = splitPhone(raw)
     if (!parts.national) return null
     return formatPhoneStorage(parts.countryCode, parts.national)
+  }
+  if (usOnly) {
+    const digits = usNationalDigits(raw, dialCode)
+    if (!digits) return null
+    return formatPhoneStorage(dialCode || US_DIAL_CODE, digits)
   }
   const digits = raw.replace(/\D/g, '')
   if (!digits) return null
@@ -1143,8 +1176,8 @@ export function buildIdentityPayload(form, action) {
     gender: toNullableString(form.gender),
     genderShownToMatches: form.genderShownToMatches || 'MATCHES',
     secondaryEmail: toNullableString(form.secondaryEmail),
-    primaryPhone: contactPhoneForPayload(form.primaryPhone, form._primaryPhoneDialCode),
-    secondaryPhone: contactPhoneForPayload(form.secondaryPhone, form._secondaryPhoneDialCode),
+    primaryPhone: contactPhoneForPayload(form.primaryPhone, form._primaryPhoneDialCode, { usOnly: true }),
+    secondaryPhone: contactPhoneForPayload(form.secondaryPhone, form._secondaryPhoneDialCode, { usOnly: true }),
     homePhone: contactPhoneForPayload(form.homePhone, form._homePhoneDialCode),
     preferredContactMethod: toNullableString(form.preferredContactMethod),
     bestTimeToContact: toNullableString(form.bestTimeToContact),
@@ -1336,9 +1369,12 @@ export function validateIdentityForm(form, action, refData) {
   const secEmailErr = validateEmail(form.secondaryEmail)
   if (secEmailErr) errors.secondaryEmail = secEmailErr
 
-  const p1 = validatePhoneOptional(form.primaryPhone)
+  // An already-established primary number is locked (read-only here), so legacy non-US values stay untouched.
+  const p1 = form._primaryPhoneLocked
+    ? validatePhoneOptional(form.primaryPhone)
+    : validateUsPhoneOptional(form.primaryPhone, form._primaryPhoneDialCode)
   if (p1) errors.primaryPhone = p1
-  const p2 = validatePhoneOptional(form.secondaryPhone)
+  const p2 = validateUsPhoneOptional(form.secondaryPhone, form._secondaryPhoneDialCode)
   if (p2) errors.secondaryPhone = p2
   const p3 = validatePhoneOptional(form.homePhone)
   if (p3) errors.homePhone = p3

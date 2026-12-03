@@ -5,24 +5,8 @@ import { logClientError } from '../utils/safeLog';
 import Navbar from '../components/Navbar';
 import SiteFooter from '../components/SiteFooter';
 import { ShieldAlert, Search, X, CheckCircle2, Play, Clock, MessageSquare, UserRound } from 'lucide-react';
+import { matchesUserSearch } from '../utils/mediaModerationSearch';
 import './AdminMediaModeration.css';
-
-function matchesUserSearch(item, rawQuery) {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return true;
-
-  const userId = item.userId == null ? '' : String(item.userId);
-  const userName = (item.userName || '').toLowerCase();
-  const stripped = q
-    .replace(/^#/, '')
-    .replace(/^id\s*[:=]?\s*/, '')
-    .replace(/^user\s*[:=]?\s*/, '')
-    .trim();
-
-  if (userName.includes(q) || (stripped && userName.includes(stripped))) return true;
-  if (userId && (userId === stripped || userId.includes(stripped))) return true;
-  return false;
-}
 
 export default function AdminMediaModeration() {
   const [allMedia, setAllMedia] = useState([]);
@@ -97,6 +81,7 @@ export default function AdminMediaModeration() {
         groups.set(key, {
           userId: item.userId,
           userName: item.userName || 'Unknown User',
+          userEmail: item.userEmail || '',
           items: [],
         });
       }
@@ -181,8 +166,8 @@ export default function AdminMediaModeration() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by user name or user ID"
-                aria-label="Search by user name or user ID"
+                placeholder="Search by name, email or user ID"
+                aria-label="Search by user name, email or user ID"
               />
               <Search size={16} className="admin-moderation-search-icon" />
               {searchQuery && (
@@ -216,6 +201,9 @@ export default function AdminMediaModeration() {
                       <h2 id={`mod-user-${group.userId ?? 'unknown'}`}>{group.userName}</h2>
                       <p>
                         User ID: <strong>{group.userId != null ? group.userId : '—'}</strong>
+                        {group.userEmail && (
+                          <span className="admin-moderation-user-meta"> · {group.userEmail}</span>
+                        )}
                         <span className="admin-moderation-user-meta"> · {group.items.length} media item{group.items.length === 1 ? '' : 's'}</span>
                       </p>
                     </div>

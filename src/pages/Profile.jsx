@@ -320,6 +320,12 @@ export default function Profile() {
                 </div>
                 <p className="sp-profile-meta">
                   <span>{user?.email}</span>
+                  {user?.id != null && (
+                    <>
+                      <span>•</span>
+                      <span data-testid="profile-user-id">User ID: {user.id}</span>
+                    </>
+                  )}
                   {identity?.pronouns && (
                     <>
                       <span>•</span>
