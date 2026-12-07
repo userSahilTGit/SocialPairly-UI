@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import VipPassModal from '../components/VipPassModal'
 import EventInvitationModal from '../components/EventInvitationModal'
@@ -140,11 +140,14 @@ export default function Home() {
     const [popupNotif, setPopupNotif] = useState(null)
     const [phoneSkipped, setPhoneSkipped] = useState(() => readPhoneUnlockSkipped(user?.id))
     const [assignedEvents, setAssignedEvents] = useState([])
+    const [assignedLoaded, setAssignedLoaded] = useState(false)
     const [inviteOpen, setInviteOpen] = useState(false)
     const [inviteEventId, setInviteEventId] = useState(null)
     const [invitation, setInvitation] = useState(null)
     const [inviteLoading, setInviteLoading] = useState(false)
     const [rsvpLoading, setRsvpLoading] = useState(false)
+    const [rsvpError, setRsvpError] = useState('')
+    const [searchParams, setSearchParams] = useSearchParams()
 
     useEffect(() => {
         setPhoneSkipped(readPhoneUnlockSkipped(user?.id))
@@ -156,6 +159,8 @@ export default function Home() {
             setAssignedEvents(Array.isArray(res.data) ? res.data : [])
         } catch {
             setAssignedEvents([])
+        } finally {
+            setAssignedLoaded(true)
         }
     }, [])
 
@@ -242,6 +247,7 @@ export default function Home() {
         setInviteOpen(true)
         setInviteLoading(true)
         setInvitation(null)
+        setRsvpError('')
         try {
             const res = await api.get(`/events/${eventId}/invitation`)
             setInvitation(res.data)
@@ -252,9 +258,30 @@ export default function Home() {
         }
     }
 
+    // Email links land on /?invite=<eventId>: open the pending invitation, or the workspace once accepted.
+    const inviteParam = searchParams.get('invite')
+    useEffect(() => {
+        if (!inviteParam || !assignedLoaded) return
+        const next = new URLSearchParams(searchParams)
+        next.delete('invite')
+        setSearchParams(next, { replace: true })
+
+        const eventId = Number(inviteParam)
+        const match = assignedEvents.find((e) => e.eventId === eventId)
+        if (!match || !isSelectedEnrollment(match)) return
+        if (match.rsvpStatus === 'pending') {
+            openInvitation(eventId)
+        } else if (match.rsvpStatus === 'accepted' || match.rsvpStatus === 'checked_in') {
+            navigate(`/events/${eventId}`)
+        }
+        // openInvitation / navigate are stable for this one-shot deep link.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [inviteParam, assignedLoaded, assignedEvents])
+
     const handleRsvp = async (accept) => {
         if (!inviteEventId) return
         setRsvpLoading(true)
+        setRsvpError('')
         try {
             const match = assignedEvents.find((e) => e.eventId === inviteEventId)
             const isOpen = match && !isSelectedEnrollment(match)
@@ -267,13 +294,14 @@ export default function Home() {
             } else {
                 await api.post(`/events/${inviteEventId}/rsvp`, { accept })
                 setInviteOpen(false)
-                await Promise.all([loadAssignedEvents(), loadHomeState()])
+                await Promise.all([loadAssignedEvents(), loadHomeState(), refreshUser()])
                 if (accept) {
                     navigate(`/events/${inviteEventId}`)
                 }
             }
-        } catch {
-            // keep modal open — OPEN book-slot may fail if steps/tokens incomplete
+        } catch (err) {
+            // Keep the modal open so the member can see why (e.g. not enough tokens) and act on it.
+            setRsvpError(err.response?.data?.message || 'Could not update this invitation. Please try again.')
         } finally {
             setRsvpLoading(false)
         }
@@ -703,6 +731,7 @@ export default function Home() {
                 open={inviteOpen}
                 invitation={invitation}
                 loading={inviteLoading || rsvpLoading}
+                error={rsvpError}
                 onAccept={() => handleRsvp(true)}
                 onDecline={() => handleRsvp(false)}
                 onClose={() => !rsvpLoading && setInviteOpen(false)}
@@ -714,12 +743,20 @@ export default function Home() {
                         <h2>{popupNotif.title}</h2>
                         <p>{popupNotif.body}</p>
                         <div className="vip-pass-actions">
-                            <button type="button" className="vip-pass-primary" onClick={() => openInviteFromNotif(popupNotif)}>
-                                View Event
-                            </button>
-                            <button type="button" className="vip-pass-secondary" onClick={() => dismissNotif(popupNotif)}>
-                                Dismiss
-                            </button>
+                            {popupNotif.kind === 'EVENT_REMOVED' ? (
+                                <button type="button" className="vip-pass-primary" onClick={() => dismissNotif(popupNotif)}>
+                                    OK, got it
+                                </button>
+                            ) : (
+                                <>
+                                    <button type="button" className="vip-pass-primary" onClick={() => openInviteFromNotif(popupNotif)}>
+                                        View Event
+                                    </button>
+                                    <button type="button" className="vip-pass-secondary" onClick={() => dismissNotif(popupNotif)}>
+                                        Dismiss
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>

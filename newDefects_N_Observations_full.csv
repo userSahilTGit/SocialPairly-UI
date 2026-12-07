@@ -1,0 +1,130 @@
+,Sno,Issue statement,Details,Others,Additional Details,,
+,1,New user creation if fullname is typed with a numer or more than 3 names are provided for full name - unless page is refreshed if the mistakes are corrected it does not accept it,Defect,,,,
+,2,User's first middle and last name should be editable once across the lifetime of user's account,Defect,,,,
+,3,"How to test ""Show gender to potential matches"" three options 1) Hidden, 2) Shown to potential matches, 3) Public",Observations,,,,
+,4,Nationality accepts numbers it shouldn't accept it - refer to - screenshot = Bug-Nationality-accepts-numbers,Defect,,,,
+,5,Also explore into Defect-need-to-check-1 & Defect-need-to-check-2,Defect/Observations,,,,
+,6,Need to have checks to make Nationality and Immigration - selections - needs to match - or - we need to have it scheduled for future.,Defect/Observations,,,,
+,7,Relationship-Model-Preference-List-DropDown-List-Nothing-Else-Its-Doesnot-List-Any-Options,Defect,,,,
+,8,"Co-parenting option yes and Family - has-children = yes needs to co-relate and if yes no of children = should not be zero refer to screenshot = ""Defect-Co-parenting-Option-Yes-and-Family-has-children-yes-needs-to-co-relate-and-if-yes-no-of-children-should-not-be-zero "" - also if ""No of children"" is provided then the""Children age ranges"" needs to be selected",Defect,,,,
+,9,"Start year and end years shouldn't accept unreasonable years as number refer to screenshot - ""Defect-Startyearandendyearsshouldntacceptunreasonableyearsasnumber""",Defect,,,,
+,10,"Employee name allows number within career background text field - refer to screenshot - ""Defect-Career-BackGround""",Defect,,,,
+,11,"How to test if ""show employers publicily"" if checked",Observations,,,,
+,12,"Approx. year - if an unaccept or rather unreasonable number of years ""Defect-Approx-year"" is provided for it - even if it's changed - it does not accept it and doesn't allow it saves changes & jurisdiction - accepts numbers",Defect,,,,
+,13,"State ID or Driver's license can't allow special characters & can only accept 8 digit - alphaNumeric - characters - refer to screenshot ""Defect-state-ID-or-US-driver-license-can-only-accept-8-digit-characters-no-special-characters""",Defect,,,,
+,14,Also once a phone number is provided changing it should require our permission,Defect/Observations,,,,
+,15,Media uploads - file uploads has performance issues,Defect,,,,
+,16,Media uploads - video uploads takes long and it does not show upload percentage - stays at zero and then takes a while and then the uploads after awhile,Defect,,,,
+,17,Also the upload full video is not playing as is - post upload,Defect,,,,
+,17.a,"Also the x (cross) buton or heart sign or star is non-clickable - refer to screenshot - ""Defect-cross-heartSign-star-is-non-clickable""",Defect,,,,
+,17.b,"Also clicking cancel button - gives misleading message ""Go to profile"" this is not right - refer to ""Defect-Go-To-profile-page-1"" and ""Defect-Go-To-profile-page-2""",Defect,,,,
+,17.c,"Also how to delete an uploaded media files once uploaded - refer to screenshot - ""Defect-Unable-To-Delete-The-Media-Files""",Defect,,,,
+,17.d,"Also mediaFiles-list-doesn't have a close of x button - user has to watch from start to finish - refer to screenshot - ""Defect-mediaFile-Does-not-have-a-cross-close-button.png""",Defect,,,,
+,17.e,"Also duplicate file uploads or videos - need check beyond needs to be prompted -""upload is duplicate"" - then give a allow or disallow button and no of uploads needs to have upper limit - refer to screenshot - ""Defect-media-allows-duplicates""",Defect,,,,
+,18,"Phone SMS - required Twillo for it to work - refer to screenshot - ""Defect-SMS-Firebase-need-Twillo""",Defect,,,,
+,19,"Occupation and Education accepts unacceptable characterts - refer to screenshot - ""Defect-Occupation-Education-accepts-unacceptable-texts""",Defect,,,,
+,20,"What's this - refer to screenshot - ""Defect-whatisthis""",Defect,,,,
+,21,"What's is match-preview - refer to screenshot ""Defect-match-preview"" - clicking it ""brings up medias""",Defect,,,,
+,22,"Follow is broken - from here on - next steps are unclear - refer to screenshot - ""Defect-unclear-next-page-1,2,3"" - should have smooth transistion to subscription",Defect,,,,
+,23,"Email is auto selected however on the payment page - it states - invalid email - refer to screenshot - ""Defect-valid-but-states-invalid-email""",Defect,,,,
+,24,"User registration is incomplete - refer to screenshot - ""Defect-valid-but-states-invalid-email""",,,,,
+,25,On Admin page unsubscribed are listed by how to connect with user to ask to complete the user registration and complete subscription. ,,,,,
+,,,,,,,
+,,,,,,,
+,,,,,,,
+,,,,,,,
+,,,,,,,
+,New list of bugs/defect (added on Nov 26th 2026 01:08 PM PST),,,,,,
+,26,As admin the questions tab - the purpose of this? and if text or number is selected then only those characters should be allowed. ,Defect,,,Salmaan,Admin-Questions-tab-text-number-not-working-expected
+,27,As an aAdmin - Not able to search for an user on media center - using his/her email ID - able to via user name - also - see user ID listed on media center but don't see it on the admin dashboard or on the user while it was created,Defect,,,Salmaan,
+,28,Secondary and primary contacts should only be US phone numbers,Defect,,,Salmaan,Only-US-Phone-Numbers-Should-Be-Provided
+,29,If same state and city is selected for preferred future locations after being added once - application states it is already added - however - then for same state say California - city does not list all the cities as it used to do.,Observation and Defect,If possible by Phase 1 and release 1,,Salmaan,
+,30,"If relocation is selected as ""NO"" for Willing to relocate - then - should - ""Preferred future locations"" be listed?",Observation and Defect,Phase 1 Realease 2,,Salmaan,WillingNotToRelocatePreferredFutureLocations
+,31,Current address and past addresses if being same are being accepted - this can be an issue be it for Phase 1 and Release 1 or be it Phase 1 and Release 2,Defect,,,Salmaan,Current_n_Previous_addresses
+,32,Languages to be able to speak needs to have an upper limit say 15 at max for Phase 1 release 1 - also - once selected the same language should not be allowed to be selected again,Defect,,,Salmaan,Add-Languages
+,33,Number of educational level that can be added should be limited to 7 at max that all of them shouldn't be the same.,Defect,,,Salmaan,
+,34,"Career background - lets ""years of profession"" to be upto 80 years limit to upto 15 (as in a number that's enterable via the keyboard or give an radio button of 15+ (that's clickable in which case the text field should be removed once clicked",Defect,,,Salmaan,Career folder
+,,"Details:
+
+Career Background – Years of Profession
+
+Currently, the ""Years of Profession"" field accepts values up to 999 years.
+
+Expected Behavior:
+- Restrict keyboard input to numeric values between 0 and 15.
+- Provide a clickable 15+ years radio button.
+- When the 15+ years option is selected, hide the numeric input field.
+- When the option is deselected, restore the numeric input field.
+- Enforce validation at both the UI and API levels.
+
+Proposed UI Behavior:
+
+Career Background
+Years of Profession
+0–15 years
+
+15+ years
+
+
+Maximum allowed value: 15
+
+Note: The two radio options are proposed to allow users to switch back to numeric input easily.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+",,,,,
+,35,Driver's license - should allow Aplhanumeric character not just numbers,Defect,,,Salmaan,DriversLicenseFieldNeedsToAllowAlhpaNumericCharacters
+,37,Current Residence & Location - accepts 2 digit move in year and caches days (for Time at residence) as in the screemshot,Defect,,,Salmaan,2digitYearAcceptedForMovedInYear
+,38,Civil judgement - accepts 100 and appror year = 1900 - which is wrong,Defect,,,Salmaan,Civil_Judgement folder
+,39,"Family - displays wrong message if has children = NO - it states ""Co-parenting requires Has children = Yes - but - the name of the text field is ""Do not enter childrens names. Age ranges only - Has children""",Defect,,,Salmaan,Co-parentingRequiresHasChildrenDetails
+,40,Eductation start year can be same as year of birth - which is wrong  - also - the year of graduation is allowed to match with start month and start year,Defect,,,Salmaan,Education folder
+,41,States - co-parenting requires hasChilder = YES - but.- it doesn't stay where and what to change - when co-parenting = YES for relationship history and family has all the expected option refer to screenshot,Defect,,,Salmaan,Co-parenting-Caching-issue folder
+,42,Unhandled UI exception - why do we not handle the error - this crashes he UI application - {Security issues - UI fails due to the following error - I recall clearly my chrome-browsers cache and then I got this error (if cache is cleared from any browser while https://www.socialpairly.com is on one of the web browser tabs - it currently crashes the UI client and it needs a restart}.,Defect,,,Salmaan,UI-Fails-Due-To-Following-error folder
+,43,"Saves changes does not work - for instance try with scenario via 2 ways (1. use a chrome browser - create a new user while on ""Identity & Background"" form midway - hit ""Save changes"" close the web browser and start a new chrome browser and re-login and the saved changes aren't retained - also try this by logging out of the user mid-way - relogin and try - it and it doesn't work). 2. Start on Chrome - follow - step 1 and and mid-way - close the web browser and open say firefox and re-login and check if the info entered was saved and one will notice it's not saved) ",Defect,,,Salmaan,Saves-changes-isnt-working
+,45,Safety disclosure Approx. year accepts 1900 as year which is very bad,Defect,,,Salmaan,SafetyDisclosure-is-acceptimn
+,46,Post uploading files - get Browse-no-file-selected message - which is wrong,Defect,,,Salmaan,IdentityDoc_after_uploading_gives_error_message
+,47,"If Personality & Lifestyle - tests if filled until each text field's upper limit - and - when attempted to save - it - complains of an ""An unexpected error occured again. Please try again"" which is wrong and also it doesn't state what's the error - so.- the issue is fixed",Defect,,,Salmaan,Personality-n-LifeStyle-error
+,48,On firefox brwoser the file uploads takes a very long time - stays at 90% and thereafter file upload fails.,Defect,,,Salmaan,FireFox-upload-issues
+,49,Firefox - noticed it on it - even if correct email ID is provided get a message - browser does not accept it by caching the info,Defect,,,Salmaan,payment-error folder
+,50,Date of birth - can be as back as 300 yeas and could be even earlier - which shouldn't be the case,Defect,,,Salmaan,DateOfBirth-can-be-back-as-300-in-the-past
+,51,Pronouns and Gender Identity: we have selfdescribe option but there is nothing to enter it,Defect/Observation ,,,Salmaan,Pronouns-gender-self-describe folder
+,52,As admin - while on Dashbard page - if I see an use with incomplete profile - how can I ask this user to ccmplete their profile - what would be the mode of communication,Addition- needed-to-be-addressed,,,Salmaan,Incomplete-profile
+,53,"What's the purpose of New (7 days) and ""Pending Callbacks"" - which is listed as part of Admin - Dashboard",Addition- needed-to-be-addressed,,,Salmaan,Whats-New-7-Days-Pending-Callbcks
+,54,On Admin Dashboard - userID also should be listed along side of all else,Addition- needed-to-be-addressed,,,Salmaan,userID-is-lacking-on-admin-dashboard
+,55,On Admin - Identity Docs page - not able to search using email ID - also this page should have a take down option (this needs to be added) in case if any fake documents or doc by mistake is added - option to delete should be present.,Defect + Addition- needed-to-be-addressed,,,Salmaan,IdentityDocs-has-no-option-to-delete-docs
+,56,We need a registeration tutorial video + live directed options to help user register without issues,Addition- needed-to-be-addressed,,,Salmaan,None
+,57,All mandatory fields needs to have an red Asterisk above the text field (which directs new user to register appropriately,Addition- needed-to-be-addressed,,,Salmaan,None
+,58,Either while at the even & groups page or while at the dashboard or any other page - admin should be able to click on an user and thereafter should be taken to a page which list all info about this user - which - the user added or selected as while creating this user profile - will share which fields should be masked - but - for now list all info as we are in the testing stages. ,Addition- needed-to-be-addressed,,,Salmaan,events-schedule folder
+,59,"After an event is scheduled and user gets an email - thereafter - if the edit is evented and if the old user is opted out and a new & different user other than the  old user  who was opted out is not notified via email - this is an issue, but if the same old user is added again he/she get an email - also from the events and dashboard all users page - if clicked on an user than his/her info needs to be displayed via a new web page. ",Addition- needed-to-be-addressed,,,Salmaan,None
+,60,As described in item# 59 - admin should have an option to delete an user from the event scheduled list/page ,Addition- needed-to-be-addressed,,,Salmaan,None
+,61,"Also for an user who is scheduled to attend an event - once he/she receives an invitation email - on - clicking the inviation - its redirected to a page with web url as ""http://localhost:3000/"" - which shouldn't be the case - should be redirected to public URL",Addition- needed-to-be-addressed,,,Salmaan,event-invitation-if-clicked-its-redirected-to-localhost
+,62,Finance: - Refund application feature is not working - not able to click and proceed with the workflow,Defect,,,Salmaan,None
+,63,Finance: - Refund application feature is not working - not able to click and proceed with the workflow,Defect,,,Salmaan,None
+,64,Finance:  Payment Details feature is not working - not able to click and proceed with the workflow,Defect,,,Salmaan,None
+,65,"Finance:  ""Upgrade Requests"" - feature is not working - not able to click and proceed with the workflow",Defect,,,Salmaan,None
+,66,"Counties with two names should be allowed for instance if United States is provided as ""Additional nationalities"" as part of ""Nationality, Citizenship & Languages - it should allowed ",Defect,,,Salmaan,Additional-nationalities-two-states
+,67,"If publish. events is clicked while scheduling an ""Events & Groups"" - if any fields - it does not move to the missing field - instead at the top of the page it states what's missing - for instance - if time is missing - refer to the defect attachment",Defect,,,Salmaan, publishEvents folder
+,68,Once an event is scheduled and if only one of them accepts the invitiation then the one who has accepted will be able to view the other profile and the one waiting for the invitiation to be accepted will not be able to view the other person's profile in this case the one waiting for the invitation to be accepted should have the status mentioned and this use should be able to send a notiificaitons to the CSR and also to the admin user. Also once the pending invitation is accepted both CSR and admin should be notified and until the pending user accepts admin and CSR should be able ot send notifications to the pending user.,Defect,,,Salmaan,None
+,70,"Also once an user attends and event he/she and the admin and CSR should be notified and there needs to be away to track it and per event ex amount should be detected from the total main amount for instance - total paid is 100, and he/she attends 4 events then per event 25 should be detected and this should be displaed in the user's and Admin page and CSR should be able to view it. Currently - we have tokens along with it we also need to tie a specific amount and we need to have ex amount of total number events per user and for now lets keep two or three options say 5 events or 10 or 15 events for the life of this account - easiest option is to mention the number of events they can attend an how many tokens can be deducted - refer to the attachment",Addition- needed-to-be-addressed,,,Salmaan,Amount-to-be-added-no-of-tokens-to-be-deducted
