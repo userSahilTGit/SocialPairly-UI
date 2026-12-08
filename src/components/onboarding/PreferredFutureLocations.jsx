@@ -133,10 +133,24 @@ export default function PreferredFutureLocations({
     [availableStates, inputState, customStateMode],
   )
 
+  const resolvedStateName = useMemo(() => {
+    if (customStateMode || !inputState.trim()) return inputState
+    return resolveKnownName(inputState, availableStates)
+  }, [availableStates, customStateMode, inputState])
+
   const availableCities = useMemo(() => {
     if (customStateMode || inputState === OTHERS) return []
-    return getCitiesForState(countryCode, inputState)
-  }, [countryCode, inputState, customStateMode])
+    return getCitiesForState(countryCode, resolvedStateName)
+  }, [countryCode, customStateMode, inputState, resolvedStateName])
+
+  const addedCityKeys = useMemo(() => {
+    const stateKey = String(resolvedStateName || '').trim().toLowerCase()
+    if (!stateKey) return new Set()
+    const group = (locations || []).find(
+      (g) => String(g.state || '').trim().toLowerCase() === stateKey,
+    )
+    return new Set((group?.cities || []).map((c) => String(c).trim().toLowerCase()))
+  }, [locations, resolvedStateName])
 
   const filteredCities = useMemo(
     () => filterLocationOptions(availableCities, customCityMode ? '' : inputCity),
@@ -188,10 +202,13 @@ export default function PreferredFutureLocations({
     const err = validatePreferredLocationAdd(state, city, locations)
     if (err) {
       setLocalError(err)
-      // Keep the state; clear city so the full city list is available again.
+      // Keep the canonical state; clear city so the full city catalog shows again
+      // (do not shrink the list after a duplicate add attempt).
+      setInputState(state)
       setInputCity('')
       setCustomCityMode(false)
       setShowCityDropdown(true)
+      setShowStateDropdown(false)
       window.setTimeout(() => cityInputRef.current?.focus(), 0)
       return
     }
@@ -398,17 +415,23 @@ export default function PreferredFutureLocations({
               onClose={() => setShowCityDropdown(false)}
             >
               <ul>
-                {cityOptions.map((city) => (
-                  <li key={city}>
-                    <button
-                      type="button"
-                      className={city === OTHERS ? 'is-others' : ''}
-                      onClick={() => selectCity(city)}
-                    >
-                      {city}
-                    </button>
-                  </li>
-                ))}
+                {cityOptions.map((city) => {
+                  const alreadyAdded = city !== OTHERS
+                    && addedCityKeys.has(String(city).trim().toLowerCase())
+                  return (
+                    <li key={city}>
+                      <button
+                        type="button"
+                        className={city === OTHERS ? 'is-others' : ''}
+                        disabled={alreadyAdded}
+                        aria-disabled={alreadyAdded}
+                        onClick={() => { if (!alreadyAdded) selectCity(city) }}
+                      >
+                        {city}{alreadyAdded ? ' (added)' : ''}
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             </PortalDropdown>
           </div>

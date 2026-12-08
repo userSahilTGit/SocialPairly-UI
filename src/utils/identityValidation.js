@@ -99,6 +99,11 @@ export const MIN_AGE = 18
 export const MAX_AGE = 120
 
 export const MAX_PREVIOUS_ADDRESSES = 10
+export const MAX_EDUCATIONS = 7
+/** Exact years allowed in the numeric field (0–15). */
+export const YEARS_IN_PROFESSION_MAX = 15
+/** Stored value meaning “15+ years” (hides the numeric field in the UI). */
+export const YEARS_IN_PROFESSION_PLUS = 16
 /** Max event travel radius in miles (ADO #1547). */
 export const MAX_EVENT_TRAVEL_RADIUS_MILES = 100
 /** Max children count — own + adopted combined (ADO #1555). */
@@ -303,6 +308,56 @@ export function sanitizePreferredFutureLocationsForPayload(locations) {
     merged.set(key, existing)
   }
   return [...merged.values()].filter((g) => g.cities.length > 0)
+}
+
+/** Normalize address fields for current-vs-previous equality checks. */
+export function addressFingerprint(addr = {}) {
+  const part = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+  return [
+    part(addr.line1),
+    part(addr.line2),
+    part(addr.unit),
+    part(addr.city),
+    part(addr.stateRegion),
+    part(addr.postalCode),
+    part(addr.countryCode),
+  ].join('|')
+}
+
+/** True when the address has enough filled fields to compare meaningfully. */
+export function addressHasIdentity(addr = {}) {
+  return Boolean(
+    trimValue(addr.line1)
+    || trimValue(addr.city)
+    || trimValue(addr.stateRegion)
+    || trimValue(addr.postalCode),
+  )
+}
+
+/** Stable key used to detect identical education rows. */
+export function educationFingerprint(edu = {}) {
+  const part = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+  return [
+    part(edu.educationLevel),
+    part(edu.institution),
+    part(edu.degree),
+    part(edu.fieldOfStudy),
+    part(edu.startYear),
+    edu.currentlyStudying ? 'current' : part(edu.graduationYear),
+  ].join('|')
+}
+
+export function isYearsInProfessionPlus(value) {
+  const n = toNullableInt(value)
+  return n != null && n >= YEARS_IN_PROFESSION_PLUS
+}
+
+export function normalizeYearsInProfessionForForm(value) {
+  const n = toNullableInt(value)
+  if (n == null) return ''
+  if (n >= YEARS_IN_PROFESSION_PLUS) return String(YEARS_IN_PROFESSION_PLUS)
+  if (n < 0) return ''
+  return String(n)
 }
 
 export function validatePreferredLocationAdd(state, city, existingLocations) {
@@ -1253,7 +1308,7 @@ export function mapIdentityResponseToForm(data) {
       workArrangement: strOrEmpty(car.workArrangement),
       workSchedule: strOrEmpty(car.workSchedule),
       selfEmploymentCategory: strOrEmpty(car.selfEmploymentCategory),
-      yearsInProfession: numOrEmpty(car.yearsInProfession),
+      yearsInProfession: normalizeYearsInProfessionForForm(car.yearsInProfession),
       careerSatisfaction: strOrEmpty(car.careerSatisfaction),
       travelFrequency: strOrEmpty(car.travelFrequency),
       relocationPossibility: strOrEmpty(car.relocationPossibility),
@@ -1353,7 +1408,9 @@ export function buildIdentityPayload(form, action) {
       moveInYear: toNullableInt(cr.moveInYear),
       willingToRelocate: toNullableString(cr.willingToRelocate),
       eventTravelRadiusMiles: toNullableInt(cr.eventTravelRadiusMiles),
-      preferredFutureLocations: sanitizePreferredFutureLocationsForPayload(cr.preferredFutureLocations),
+      preferredFutureLocations: String(cr.willingToRelocate || '').toUpperCase() === 'NO'
+        ? []
+        : sanitizePreferredFutureLocationsForPayload(cr.preferredFutureLocations),
     },
     previousAddresses: (form.previousAddresses || []).map((a) => ({
       id: a.id ?? null,
@@ -1604,6 +1661,8 @@ export function validateIdentityForm(form, action, refData) {
     errors['family.petsInfo'] = `Number of pets cannot exceed ${MAX_PETS_COUNT}`
   }
 
+  const currentFp = addressHasIdentity(cr) ? addressFingerprint(cr) : null
+  const seenPreviousFp = new Set()
   ;(form.previousAddresses || []).forEach((addr, i) => {
     const from = yearMonthValue(addr.fromMonth, addr.fromYear)
     const to = yearMonthValue(addr.toMonth, addr.toYear)
@@ -1619,6 +1678,17 @@ export function validateIdentityForm(form, action, refData) {
         `previousAddresses.${i}.postalCode`,
         errors,
       )
+    }
+    if (addressHasIdentity(addr)) {
+      const fp = addressFingerprint(addr)
+      if (currentFp && fp === currentFp) {
+        errors[`previousAddresses.${i}`] =
+          'Previous address cannot be the same as your current residence'
+      } else if (seenPreviousFp.has(fp)) {
+        errors[`previousAddresses.${i}`] = 'Duplicate previous addresses are not allowed'
+      } else {
+        seenPreviousFp.add(fp)
+      }
     }
   })
   if ((form.previousAddresses || []).length > MAX_PREVIOUS_ADDRESSES) {
@@ -1640,12 +1710,26 @@ export function validateIdentityForm(form, action, refData) {
     }
   })
 
-  ;(form.educations || []).forEach((edu, i) => {
+  const educationRows = form.educations || []
+  if (educationRows.length > MAX_EDUCATIONS) {
+    errors.educations = `A maximum of ${MAX_EDUCATIONS} education entries is allowed`
+  }
+  const seenEducationFp = new Set()
+  educationRows.forEach((edu, i) => {
     const currentYear = new Date().getFullYear()
     const dobYear = form.dateOfBirth
       ? new Date(`${form.dateOfBirth}T00:00:00`).getFullYear()
       : null
     const dobYearValid = Number.isFinite(dobYear) ? dobYear : null
+
+    if (trimValue(edu.institution) || trimValue(edu.degree) || trimValue(edu.fieldOfStudy)) {
+      const fp = educationFingerprint(edu)
+      if (seenEducationFp.has(fp)) {
+        errors[`educations.${i}`] = 'Identical education entries are not allowed'
+      } else {
+        seenEducationFp.add(fp)
+      }
+    }
 
     const validateEduText = (field, value, label) => {
       const v = trimValue(value)
@@ -1718,8 +1802,9 @@ export function validateIdentityForm(form, action, refData) {
       errors['career.yearsInProfession'] = 'Years in profession must be numbers only'
     } else {
       const years = Number(career.yearsInProfession)
-      if (years > 80) {
-        errors['career.yearsInProfession'] = 'Years in profession cannot exceed 80'
+      if (years < 0 || years > YEARS_IN_PROFESSION_PLUS) {
+        errors['career.yearsInProfession'] =
+          `Years in profession must be between 0 and ${YEARS_IN_PROFESSION_MAX}, or choose 15+`
       }
     }
   }
@@ -1749,7 +1834,10 @@ export function validateIdentityForm(form, action, refData) {
     seen.add(code)
   }
 
-  const preferredLocations = normalizePreferredFutureLocations(cr.preferredFutureLocations)
+  const relocatePref = String(cr.willingToRelocate || '').toUpperCase()
+  const preferredLocations = relocatePref === 'NO'
+    ? []
+    : normalizePreferredFutureLocations(cr.preferredFutureLocations)
   if (preferredLocations.length > MAX_PREFERRED_FUTURE_STATES) {
     errors['currentResidence.preferredFutureLocations'] =
       `A maximum of ${MAX_PREFERRED_FUTURE_STATES} states is allowed`

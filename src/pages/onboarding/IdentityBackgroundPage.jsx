@@ -21,10 +21,14 @@ import {
   EMPTY_LANGUAGE,
   EMPTY_PREVIOUS_ADDRESS,
   MAX_PREVIOUS_ADDRESSES,
+  MAX_EDUCATIONS,
   MAX_EVENT_TRAVEL_RADIUS_MILES,
   MAX_CHILDREN_COUNT,
   MAX_PETS_COUNT,
   MAX_LANGUAGES,
+  YEARS_IN_PROFESSION_MAX,
+  YEARS_IN_PROFESSION_PLUS,
+  isYearsInProfessionPlus,
   dobInputBounds,
   DUPLICATE_LANGUAGE_ERROR,
   formatChildAgeRangeLabel,
@@ -325,6 +329,19 @@ export default function IdentityBackgroundPage() {
     const hasChildrenNow = section === 'family' && name === 'hasChildren'
       ? next
       : latest.family?.hasChildren
+    if (section === 'currentResidence' && name === 'willingToRelocate' && String(next).toUpperCase() === 'NO') {
+      setForm((prev) => ({
+        ...prev,
+        currentResidence: {
+          ...prev.currentResidence,
+          willingToRelocate: next,
+          preferredFutureLocations: [],
+        },
+      }))
+      setFieldError('currentResidence.preferredFutureLocations', null)
+      setFieldError('currentResidence.willingToRelocate', null)
+      return
+    }
     patchSection(section, { [name]: next })
     if (section === 'nationality' || section === 'immigration') {
       NAT_IMM_CHECK_KEYS.forEach((key) => setFieldError(key, null))
@@ -1377,14 +1394,16 @@ export default function IdentityBackgroundPage() {
             )}
           </label>
         </div>
-        <div className={fieldClass('currentResidence.preferredFutureLocations')} style={{ marginTop: 12 }}>
-          <PreferredFutureLocations
-            locations={form.currentResidence.preferredFutureLocations}
-            countryCode={form.currentResidence.countryCode}
-            onChange={updatePreferredFutureLocations}
-            error={fieldErrors['currentResidence.preferredFutureLocations'] || ''}
-          />
-        </div>
+        {String(form.currentResidence.willingToRelocate || '').toUpperCase() !== 'NO' && (
+          <div className={fieldClass('currentResidence.preferredFutureLocations')} style={{ marginTop: 12 }}>
+            <PreferredFutureLocations
+              locations={form.currentResidence.preferredFutureLocations}
+              countryCode={form.currentResidence.countryCode}
+              onChange={updatePreferredFutureLocations}
+              error={fieldErrors['currentResidence.preferredFutureLocations'] || ''}
+            />
+          </div>
+        )}
       </AccordionSection>
 
       <AccordionSection
@@ -1397,8 +1416,9 @@ export default function IdentityBackgroundPage() {
         onToggle={toggleSection}
         hidden={!sectionVisible('previousAddresses', ['previous addresses', 'prior residence'])}
       >        <p className="ob-hint">
-          Use the same address details as current residence (door number, street, unit, city, etc.).
-          You can add up to {MAX_PREVIOUS_ADDRESSES} previous addresses.
+          Enter earlier residences using the same field format as current residence
+          (door number, street, unit, city, etc.). A previous address cannot be identical
+          to your current residence. You can add up to {MAX_PREVIOUS_ADDRESSES} previous addresses.
         </p>
         {(form.previousAddresses || []).map((row, idx) => (
           <div key={row.id || idx} className="ob-repeat-card">
@@ -2072,6 +2092,7 @@ export default function IdentityBackgroundPage() {
         hidden={!sectionVisible('education', ['education', 'degree', 'school', 'university'])}
       >        {(form.educations || []).map((edu, idx) => (
           <div key={edu.id || idx} className="ob-repeat-card">
+            <FieldError name={`educations.${idx}`} />
             <div className="ob-grid">
               <label className="ob-field">
                 <span>Level</span>
@@ -2266,14 +2287,24 @@ export default function IdentityBackgroundPage() {
           <button
             type="button"
             className="btn ob-secondary"
-            onClick={() => setForm((prev) => ({
-              ...prev,
-              educations: [...prev.educations, { ...EMPTY_EDUCATION }],
-            }))}
+            disabled={(form.educations || []).length >= MAX_EDUCATIONS}
+            onClick={() => setForm((prev) => {
+              if ((prev.educations || []).length >= MAX_EDUCATIONS) return prev
+              return {
+                ...prev,
+                educations: [...prev.educations, { ...EMPTY_EDUCATION }],
+              }
+            })}
           >
             Add education
           </button>
+          <span className="ob-hint">
+            {(form.educations || []).length} / {MAX_EDUCATIONS}
+          </span>
         </div>
+        {fieldErrors.educations && (
+          <p className="ob-field-error" role="alert">{fieldErrors.educations}</p>
+        )}
       </AccordionSection>
 
       <AccordionSection
@@ -2347,20 +2378,66 @@ export default function IdentityBackgroundPage() {
               <span>Show employer publicly</span>
             </label>
           </div>
-          <label className={fieldClass('career.yearsInProfession')}>
+          <div className={fieldClass('career.yearsInProfession')}>
             <span>Years in profession</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              name="yearsInProfession"
-              maxLength={3}
-              value={form.career.yearsInProfession}
-              onChange={(e) => patchSection('career', { yearsInProfession: formatUnsignedDigits(e.target.value, 3) })}
-              onKeyDown={blockInvalidNumberKeys}
-              {...inputA11y('career.yearsInProfession')}
-            />
+            <div className="ob-inline-radios" role="radiogroup" aria-label="Years in profession">
+              <label className="ob-check-field">
+                <input
+                  type="radio"
+                  name="yearsInProfessionMode"
+                  checked={!isYearsInProfessionPlus(form.career.yearsInProfession)}
+                  onChange={() => {
+                    const current = form.career.yearsInProfession
+                    patchSection('career', {
+                      yearsInProfession: isYearsInProfessionPlus(current) ? '' : current,
+                    })
+                    setFieldError('career.yearsInProfession', null)
+                  }}
+                />
+                <span>0–{YEARS_IN_PROFESSION_MAX}</span>
+              </label>
+              <label className="ob-check-field">
+                <input
+                  type="radio"
+                  name="yearsInProfessionMode"
+                  checked={isYearsInProfessionPlus(form.career.yearsInProfession)}
+                  onChange={() => {
+                    patchSection('career', { yearsInProfession: String(YEARS_IN_PROFESSION_PLUS) })
+                    setFieldError('career.yearsInProfession', null)
+                  }}
+                />
+                <span>15+</span>
+              </label>
+            </div>
+            {!isYearsInProfessionPlus(form.career.yearsInProfession) && (
+              <input
+                type="text"
+                inputMode="numeric"
+                name="yearsInProfession"
+                maxLength={2}
+                value={form.career.yearsInProfession}
+                onChange={(e) => {
+                  const digits = formatUnsignedDigits(e.target.value, 2)
+                  if (digits !== '' && Number(digits) > YEARS_IN_PROFESSION_MAX) {
+                    setFieldError(
+                      'career.yearsInProfession',
+                      `Enter 0–${YEARS_IN_PROFESSION_MAX}, or choose 15+`,
+                    )
+                    return
+                  }
+                  patchSection('career', { yearsInProfession: digits })
+                  setFieldError('career.yearsInProfession', null)
+                }}
+                onKeyDown={blockInvalidNumberKeys}
+                placeholder={`0–${YEARS_IN_PROFESSION_MAX}`}
+                {...inputA11y('career.yearsInProfession')}
+              />
+            )}
+            {isYearsInProfessionPlus(form.career.yearsInProfession) && (
+              <p className="ob-hint">15 or more years selected. Exact number is not required.</p>
+            )}
             <FieldError name="career.yearsInProfession" />
-          </label>
+          </div>
           <label className={fieldClass('career.careerAmbitions')} style={{ gridColumn: '1 / -1' }}>
             <span>Career ambitions</span>
             <input
