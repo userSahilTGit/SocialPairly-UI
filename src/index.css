@@ -3887,6 +3887,11 @@ label.checkbox input {
   color: #b91c1c;
   font-weight: 700;
 }
+.ob-required-legend {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
 .ob-field-error {
   display: block;
   margin-top: 0.35rem;
@@ -7008,13 +7013,24 @@ button.ob-status-chip { cursor: pointer; }
 }
 
 .sp-prompt-field textarea,
-.sp-prompt-field select {
+.sp-prompt-field select,
+.sp-prompt-field input {
   width: 100%;
   border: 1px solid #cbd5e1;
   border-radius: 0.65rem;
   padding: 0.65rem 0.75rem;
   font-size: 0.9rem;
   box-sizing: border-box;
+}
+
+.sp-prompt-type {
+  margin-left: 0.45rem;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  color: #64748b;
+  text-transform: uppercase;
 }
 
 .sp-prompt-editor-footer {

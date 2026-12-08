@@ -560,6 +560,20 @@
   background: #1a2236;
 }
 
+[data-theme="dark"] .dashboard-users-table .col-id {
+  background: var(--card, #111726);
+  box-shadow: 1px 0 0 #1f293d;
+}
+[data-theme="dark"] .dashboard-users-table thead .col-id {
+  background: #0c1220;
+}
+[data-theme="dark"] .dashboard-users-table tbody tr:hover .col-id {
+  background: #1a2236;
+}
+[data-theme="dark"] .dashboard-user-id {
+  color: #f1f5f9;
+}
+
 [data-theme="dark"] .dashboard-table td:nth-child(3) {
   color: var(--color-brand500);
 }
@@ -1034,7 +1048,8 @@
 }
 
 [data-theme="dark"] .sp-prompt-field textarea,
-[data-theme="dark"] .sp-prompt-field select {
+[data-theme="dark"] .sp-prompt-field select,
+[data-theme="dark"] .sp-prompt-field input {
   background: #0c1220;
   color: #f1f5f9;
   border-color: #1f293d;
@@ -1073,6 +1088,12 @@
 [data-theme="dark"] .ob-back-btn {
   background: var(--surface-hover);
   color: var(--text);
+}
+[data-theme="dark"] .ob-required-legend {
+  color: #94a3b8;
+}
+[data-theme="dark"] .ob-required-marker {
+  color: #f87171;
 }
 
 /* ===== Confirm / delete modals ===== */

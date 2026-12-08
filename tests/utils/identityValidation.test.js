@@ -5,6 +5,7 @@ import {
   validateName,
   calcAge,
   validateDob,
+  dobInputBounds,
   validateEmail,
   validatePhoneOptional,
   validateUsPhoneOptional,
@@ -31,11 +32,17 @@ import {
   formatChildAgeRangeLabel,
   EMPTY_IDENTITY_FORM,
   MIN_AGE,
+  MAX_AGE,
   sanitizePhoneInput,
   validateApproxYear,
   resolveAdditionalNationalities,
   formatAdditionalNationalitiesText,
+  unrecognizedNationalityTokens,
   PROFICIENCY_LEVELS,
+  PRONOUN_SELF_DESCRIBE,
+  splitPronounsForForm,
+  resolvePronounsForPayload,
+  validateCustomPronoun,
 } from '@/utils/identityValidation'
 
 describe('formatChildAgeRangeLabel', () => {
@@ -102,13 +109,21 @@ describe('calcAge / validateDob', () => {
     expect(calcAge(new Date(yyyy, 0, 1))).toBeGreaterThanOrEqual(29)
   })
 
-  it('validates dob required, invalid, future, and underage', () => {
+  it('validates dob required, invalid, future, underage, and max age', () => {
     expect(validateDob('')).toBeNull()
     expect(validateDob('', { required: true })).toBe('Date of birth is required')
     expect(validateDob('not-a-date')).toBe('Invalid date')
     expect(validateDob('2099-01-01')).toBe('Date of birth must be in the past')
     expect(validateDob('2015-01-01')).toBe(`You must be at least ${MIN_AGE} years old to continue`)
+    expect(validateDob('1720-01-01')).toBe(`Date of birth cannot be more than ${MAX_AGE} years ago`)
     expect(validateDob('1990-06-15')).toBeNull()
+  })
+
+  it('exposes HTML date input bounds for min/max age', () => {
+    const ref = new Date(2026, 2, 7)
+    const bounds = dobInputBounds(ref)
+    expect(bounds.max).toBe('2008-03-07')
+    expect(bounds.min).toBe('1906-03-07')
   })
 })
 
@@ -152,6 +167,51 @@ describe('validateEmail / phone / ssn', () => {
     expect(payload.primaryPhone).toBe('+91-9836387634')
     expect(payload.secondaryPhone).toBe('+1-4081234567')
     expect(payload.homePhone).toBeNull()
+  })
+
+  it('maps Self-describe free-text pronouns into the select + custom field', () => {
+    expect(splitPronounsForForm('She/Her')).toEqual({ pronouns: 'She/Her', custom: '' })
+    expect(splitPronounsForForm(PRONOUN_SELF_DESCRIBE)).toEqual({
+      pronouns: PRONOUN_SELF_DESCRIBE,
+      custom: '',
+    })
+    expect(splitPronounsForForm('Xe/Xem')).toEqual({
+      pronouns: PRONOUN_SELF_DESCRIBE,
+      custom: 'Xe/Xem',
+    })
+
+    const form = mapIdentityResponseToForm({ pronouns: 'Ze/Hir' })
+    expect(form.pronouns).toBe(PRONOUN_SELF_DESCRIBE)
+    expect(form._pronounsCustom).toBe('Ze/Hir')
+
+    expect(resolvePronounsForPayload(PRONOUN_SELF_DESCRIBE, 'Xe/Xem')).toBe('Xe/Xem')
+    expect(resolvePronounsForPayload('They/Them', 'ignored')).toBe('They/Them')
+    expect(resolvePronounsForPayload(PRONOUN_SELF_DESCRIBE, '  ')).toBeNull()
+  })
+
+  it('requires custom pronouns when Self-describe is selected', () => {
+    expect(validateCustomPronoun('', { required: true })).toMatch(/enter your pronouns/i)
+    expect(validateCustomPronoun('Xe/Xem')).toBeNull()
+    expect(validateCustomPronoun(PRONOUN_SELF_DESCRIBE)).toMatch(/enter your pronouns/i)
+    expect(validateCustomPronoun('x'.repeat(41))).toMatch(/at most 40/i)
+
+    const missing = validateIdentityForm(
+      { ...EMPTY_IDENTITY_FORM, pronouns: PRONOUN_SELF_DESCRIBE, _pronounsCustom: '' },
+      'SAVE_LATER',
+      {},
+    )
+    expect(missing._pronounsCustom).toMatch(/enter your pronouns/i)
+
+    const ok = validateIdentityForm(
+      { ...EMPTY_IDENTITY_FORM, pronouns: PRONOUN_SELF_DESCRIBE, _pronounsCustom: 'Xe/Xem' },
+      'SAVE_LATER',
+      {},
+    )
+    expect(ok._pronounsCustom).toBeUndefined()
+    expect(buildIdentityPayload(
+      { ...EMPTY_IDENTITY_FORM, pronouns: PRONOUN_SELF_DESCRIBE, _pronounsCustom: 'Xe/Xem' },
+      'SAVE_LATER',
+    ).pronouns).toBe('Xe/Xem')
   })
 
   it('accepts only US numbers (+1, 10 digits) for primary and secondary contacts', () => {
@@ -216,6 +276,25 @@ describe('validateEmail / phone / ssn', () => {
     expect(resolveAdditionalNationalities('Canada, US', countries)).toEqual(['CA', 'US'])
     expect(resolveAdditionalNationalities('Narnia, Canada', countries)).toEqual(['CA'])
     expect(formatAdditionalNationalitiesText(['US', 'CA'], countries)).toBe('United States, Canada')
+  })
+
+  it('accepts multi-word countries and aliases (United States, Trinidad and Tobago)', () => {
+    const countries = [
+      { code: 'US', name: 'United States' },
+      { code: 'GB', name: 'United Kingdom' },
+      { code: 'TT', name: 'Trinidad and Tobago' },
+      { code: 'AE', name: 'United Arab Emirates' },
+      { code: 'CA', name: 'Canada' },
+    ]
+    expect(resolveAdditionalNationalities('United States', countries)).toEqual(['US'])
+    expect(resolveAdditionalNationalities('United States of America', countries)).toEqual(['US'])
+    expect(resolveAdditionalNationalities('USA', countries)).toEqual(['US'])
+    expect(resolveAdditionalNationalities('U.S.A.', countries)).toEqual(['US'])
+    expect(resolveAdditionalNationalities('Trinidad and Tobago', countries)).toEqual(['TT'])
+    expect(resolveAdditionalNationalities('United Arab Emirates, Canada', countries)).toEqual(['AE', 'CA'])
+    expect(resolveAdditionalNationalities('United States and Canada', countries)).toEqual(['US', 'CA'])
+    expect(unrecognizedNationalityTokens('United States', countries)).toEqual([])
+    expect(unrecognizedNationalityTokens('Trinidad and Tobago', countries)).toEqual([])
   })
 
   it('formats and validates SSN', () => {
@@ -642,6 +721,48 @@ describe('validateIdentityForm', () => {
       },
     }), 'SAVE_LATER')
     expect(ok['currentResidence.eventTravelRadiusMiles']).toBeUndefined()
+  })
+
+  it('rejects more than 15 languages and duplicate language codes', () => {
+    const tooMany = validateIdentityForm(baseForm({
+      nationality: {
+        ...EMPTY_IDENTITY_FORM.nationality,
+        languages: Array.from({ length: 16 }, (_, i) => ({
+          languageCode: `l${i}`,
+          proficiency: 'FLUENT',
+        })),
+      },
+    }), 'SAVE_LATER')
+    expect(tooMany['nationality.languages']).toMatch(/15/)
+
+    const dupes = validateIdentityForm(baseForm({
+      nationality: {
+        ...EMPTY_IDENTITY_FORM.nationality,
+        languages: [
+          { languageCode: 'en', proficiency: 'NATIVE' },
+          { languageCode: 'EN', proficiency: 'FLUENT' },
+        ],
+      },
+    }), 'SAVE_LATER')
+    expect(dupes['nationality.languages.1.languageCode']).toMatch(/once/i)
+  })
+
+  it('uses field-relative copy when Co-parenting is Yes but Has children is not', () => {
+    const errors = validateIdentityForm(baseForm({
+      relationship: {
+        ...EMPTY_IDENTITY_FORM.relationship,
+        coParenting: 'YES',
+      },
+      family: {
+        ...EMPTY_IDENTITY_FORM.family,
+        hasChildren: 'NO',
+        childrenCount: '1',
+      },
+    }), 'SAVE_LATER')
+    expect(errors['family.hasChildren']).toBe('Select Yes — required while Co-parenting is Yes')
+    expect(errors['relationship.coParenting']).toBe(
+      'Requires Has children = Yes in Family (or set Co-parenting to No)',
+    )
   })
 
   it('rejects children count above 10 own+adopted combined (ADO 1555)', () => {

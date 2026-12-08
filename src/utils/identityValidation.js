@@ -17,6 +17,55 @@ export const PRONOUN_OPTIONS = [
   'Prefer not to say',
   'Self-describe',
 ]
+export const PRONOUN_SELF_DESCRIBE = 'Self-describe'
+export const PRONOUN_CUSTOM_MAX = 40
+
+/** Field-relative copy when Co-parenting=Yes but Has children≠Yes. */
+export const CO_PARENTING_HAS_CHILDREN_ERROR =
+  'Select Yes — required while Co-parenting is Yes'
+export const CO_PARENTING_FIELD_ERROR =
+  'Requires Has children = Yes in Family (or set Co-parenting to No)'
+/** Preset select values that are stored as-is (excludes Self-describe, which needs free text). */
+const PRONOUN_PRESETS = new Set(PRONOUN_OPTIONS.filter((p) => p && p !== PRONOUN_SELF_DESCRIBE))
+
+export function isPronounSelfDescribe(value) {
+  return String(value ?? '').trim() === PRONOUN_SELF_DESCRIBE
+}
+
+/** True when the stored value is free-text (not a preset and not blank). */
+export function isCustomPronoun(value) {
+  const v = String(value ?? '').trim()
+  return !!v && !PRONOUN_PRESETS.has(v) && v !== PRONOUN_SELF_DESCRIBE
+}
+
+export function validateCustomPronoun(value, { required = false } = {}) {
+  const v = trimValue(value)
+  if (!v) return required ? 'Please enter your pronouns' : null
+  if (v.length > PRONOUN_CUSTOM_MAX) return `Pronouns must be at most ${PRONOUN_CUSTOM_MAX} characters`
+  if (!/^[\p{L}][\p{L}0-9 .'/-]{0,39}$/u.test(v)) {
+    return 'Pronouns may use letters, numbers, spaces, slash, apostrophe, or hyphen'
+  }
+  if (v === PRONOUN_SELF_DESCRIBE) return 'Please enter your pronouns'
+  return null
+}
+
+/** Select value + optional free-text for Self-describe. */
+export function splitPronounsForForm(stored) {
+  const raw = strOrEmpty(stored)
+  if (!raw) return { pronouns: '', custom: '' }
+  if (PRONOUN_PRESETS.has(raw)) return { pronouns: raw, custom: '' }
+  if (raw === PRONOUN_SELF_DESCRIBE) return { pronouns: PRONOUN_SELF_DESCRIBE, custom: '' }
+  return { pronouns: PRONOUN_SELF_DESCRIBE, custom: raw }
+}
+
+/** Value to persist: custom text when Self-describe is selected, otherwise the preset. */
+export function resolvePronounsForPayload(pronouns, custom) {
+  if (isPronounSelfDescribe(pronouns)) {
+    const v = trimValue(custom)
+    return v || null
+  }
+  return toNullableString(pronouns)
+}
 export const GENDER_OPTIONS = [
   '',
   'Woman',
@@ -46,6 +95,8 @@ export const BEST_TIMES = [
 ]
 
 export const MIN_AGE = 18
+/** Upper bound for date of birth (rejects centuries-old dates while allowing elderly members). */
+export const MAX_AGE = 120
 
 export const MAX_PREVIOUS_ADDRESSES = 10
 /** Max event travel radius in miles (ADO #1547). */
@@ -54,6 +105,10 @@ export const MAX_EVENT_TRAVEL_RADIUS_MILES = 100
 export const MAX_CHILDREN_COUNT = 10
 /** Max number of pets. */
 export const MAX_PETS_COUNT = 5
+/** Max languages on Identity — each language once. */
+export const MAX_LANGUAGES = 15
+export const DUPLICATE_LANGUAGE_ERROR = 'Each language can only be added once'
+export const MAX_LANGUAGES_ERROR = `A maximum of ${MAX_LANGUAGES} languages is allowed`
 
 export const EMPTY_PREVIOUS_ADDRESS = {
   id: null,
@@ -110,10 +165,10 @@ export function formatLettersSpacesText(value) {
     .replace(/\s{2,}/g, ' ')
 }
 
-/** Additional nationalities free-text: letters, spaces, commas, hyphens. */
+/** Additional nationalities free-text: letters, spaces, commas, hyphens, periods (U.S.A.). */
 export function formatNationalityListText(value) {
   return String(value ?? '')
-    .replace(/[^\p{L}\s,\-]/gu, '')
+    .replace(/[^\p{L}\s,\-.']/gu, '')
     .replace(/\s{2,}/g, ' ')
 }
 
@@ -148,10 +203,15 @@ export function validateCareerAlphanumeric(value, label) {
 }
 
 export const ID_DOCUMENT_DIGIT_LEN = 8
+/** State ID / US driver license: exactly 8 alphanumeric characters (A–Z, 0–9). */
+export const STATE_OR_DL_NUMBER_RE = /^[A-Za-z0-9]{8}$/
 
-/** State ID / US driver license: exactly 8 digits, no special characters. */
+/** Strip special characters; keep letters/digits only, max 8, uppercase. */
 export function formatStateOrDlNumber(value) {
-  return formatUnsignedDigits(value, ID_DOCUMENT_DIGIT_LEN)
+  return String(value ?? '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, ID_DOCUMENT_DIGIT_LEN)
 }
 
 export function validateIdDocumentNumber(type, number) {
@@ -159,8 +219,8 @@ export function validateIdDocumentNumber(type, number) {
   const v = trimValue(number)
   if (!v) return null
   if (docType === 'DRIVER_LICENSE' || docType === 'STATE_ID') {
-    if (!/^\d{8}$/.test(v)) {
-      return `${docType === 'STATE_ID' ? 'State ID' : "Driver's license"} number must be exactly 8 digits`
+    if (!STATE_OR_DL_NUMBER_RE.test(v)) {
+      return `${docType === 'STATE_ID' ? 'State ID' : "Driver's license"} number must be exactly 8 letters or numbers (no special characters)`
     }
   }
   if (v.length > 100) return 'Document number is too long'
@@ -294,6 +354,8 @@ export const EMPTY_IDENTITY_FORM = {
   preferredName: '',
   dateOfBirth: '',
   pronouns: '',
+  /** Free-text pronouns when the select is Self-describe. */
+  _pronounsCustom: '',
   gender: '',
   genderShownToMatches: 'MATCHES',
   primaryEmail: '',
@@ -499,6 +561,22 @@ export function calcAge(dob) {
   return age
 }
 
+function toIsoDateLocal(date) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/** HTML date input bounds: earliest = MAX_AGE years ago, latest = MIN_AGE years ago. */
+export function dobInputBounds(referenceDate = new Date()) {
+  const max = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate())
+  max.setFullYear(max.getFullYear() - MIN_AGE)
+  const min = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate())
+  min.setFullYear(min.getFullYear() - MAX_AGE)
+  return { min: toIsoDateLocal(min), max: toIsoDateLocal(max) }
+}
+
 export function validateDob(dob, { required = false } = {}) {
   const v = trimValue(dob)
   if (!v) return required ? 'Date of birth is required' : null
@@ -510,6 +588,7 @@ export function validateDob(dob, { required = false } = {}) {
   const age = calcAge(v)
   if (age == null) return 'Invalid date'
   if (age < MIN_AGE) return `You must be at least ${MIN_AGE} years old to continue`
+  if (age > MAX_AGE) return `Date of birth cannot be more than ${MAX_AGE} years ago`
   return null
 }
 
@@ -638,24 +717,111 @@ export const PROFICIENCY_LEVELS = [
 ]
 
 /**
- * Resolve comma-separated country names/codes to ISO codes (#1552).
- * Unknown entries are ignored per defect spec.
+ * Common ISO-3166 aliases (official + everyday names). Used so multi-word and
+ * abbreviated forms resolve the same way as industry country pickers.
  */
-function splitNationalityTokens(text) {
-  return String(text ?? '')
-    .split(/[,;]+|\s+and\s+|\s*&\s*/i)
-    .map((t) => trimValue(t))
-    .filter(Boolean)
+export const NATIONALITY_ALIASES = {
+  US: ['USA', 'U.S.', 'U.S.A.', 'United States of America', 'America'],
+  GB: ['UK', 'U.K.', 'Great Britain', 'Britain', 'United Kingdom of Great Britain and Northern Ireland'],
+  AE: ['UAE', 'U.A.E.'],
+  KR: ['South Korea', 'Republic of Korea'],
+  KP: ['North Korea', "Democratic People's Republic of Korea"],
+  RU: ['Russia', 'Russian Federation'],
+  CZ: ['Czechia', 'Czech Republic'],
+  NL: ['Holland', 'Netherlands', 'The Netherlands'],
+  VA: ['Vatican', 'Vatican City', 'Holy See'],
+  CD: ['DRC', 'Congo-Kinshasa', 'Democratic Republic of the Congo', 'Congo, Democratic Republic of the'],
+  CG: ['Congo-Brazzaville', 'Republic of the Congo', 'Congo'],
+  TZ: ['Tanzania', 'United Republic of Tanzania'],
+  BO: ['Bolivia', 'Plurinational State of Bolivia'],
+  IR: ['Iran', 'Islamic Republic of Iran'],
+  SY: ['Syria', 'Syrian Arab Republic'],
+  LA: ['Laos', "Lao People's Democratic Republic"],
+  MD: ['Moldova', 'Republic of Moldova'],
+  MK: ['North Macedonia', 'Macedonia'],
+  BN: ['Brunei', 'Brunei Darussalam'],
+  CI: ["Cote d'Ivoire", "Côte d'Ivoire", 'Ivory Coast'],
+  CV: ['Cabo Verde', 'Cape Verde'],
+  SZ: ['Eswatini', 'Swaziland'],
+  MM: ['Myanmar', 'Burma'],
+  TL: ['Timor-Leste', 'East Timor'],
+  FM: ['Micronesia', 'Federated States of Micronesia'],
+  ST: ['Sao Tome and Principe', 'São Tomé and Príncipe'],
 }
 
-/** Entries in the free-text list that don't match a country name or ISO code. */
+function normalizeNationalityKey(value) {
+  return String(value ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[.’']/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Build lookup maps: ISO code, official name, and aliases → code. */
+export function buildNationalityLookup(countries = []) {
+  const byKey = new Map()
+  for (const c of countries || []) {
+    const code = String(c?.code || '').trim().toUpperCase()
+    if (!code) continue
+    byKey.set(normalizeNationalityKey(code), code)
+    if (c?.name) byKey.set(normalizeNationalityKey(c.name), code)
+    for (const alias of NATIONALITY_ALIASES[code] || []) {
+      byKey.set(normalizeNationalityKey(alias), code)
+    }
+  }
+  return byKey
+}
+
+export function matchNationalityToken(token, lookup) {
+  const key = normalizeNationalityKey(token)
+  if (!key) return null
+  return lookup.get(key) || null
+}
+
+/**
+ * Split free-text nationalities using industry-standard rules:
+ * 1) Comma / semicolon / newline are separators.
+ * 2) A whole segment is matched first (preserves "United States", "Trinidad and Tobago").
+ * 3) Only if the segment is unknown, fall back to splitting on " and " / "&".
+ */
+export function splitNationalityTokens(text, countries = []) {
+  const lookup = buildNationalityLookup(countries)
+  const segments = String(text ?? '')
+    .split(/[,;\n]+/)
+    .map((t) => trimValue(t))
+    .filter(Boolean)
+
+  const tokens = []
+  for (const segment of segments) {
+    if (matchNationalityToken(segment, lookup)) {
+      tokens.push(segment)
+      continue
+    }
+    const parts = segment.split(/\s+and\s+|\s*&\s*/i).map((t) => trimValue(t)).filter(Boolean)
+    if (parts.length > 1) {
+      // Prefer keeping the whole segment when any part alone is not a country
+      // but the combined name might be intended as one multi-word country.
+      const allPartsKnown = parts.every((p) => matchNationalityToken(p, lookup))
+      if (allPartsKnown) {
+        tokens.push(...parts)
+      } else {
+        tokens.push(segment)
+      }
+    } else {
+      tokens.push(segment)
+    }
+  }
+  return tokens
+}
+
+/** Entries in the free-text list that don't match a country name, ISO code, or alias. */
 export function unrecognizedNationalityTokens(text, countries = []) {
-  const codes = new Set((countries || []).map((c) => String(c.code || '').toUpperCase()))
-  const names = new Set((countries || []).map((c) => String(c.name || '').toLowerCase()))
-  if (!codes.size && !names.size) return []
-  return splitNationalityTokens(text).filter(
-    (token) => !codes.has(token.toUpperCase()) && !names.has(token.toLowerCase()),
-  )
+  const lookup = buildNationalityLookup(countries)
+  if (!lookup.size) return []
+  return splitNationalityTokens(text, countries).filter((token) => !matchNationalityToken(token, lookup))
 }
 
 const NON_CITIZEN_RESIDENCY = ['PERMANENT_RESIDENT', 'WORK_AUTHORIZED', 'STUDENT', 'TEMPORARY_RESIDENT']
@@ -719,24 +885,14 @@ export function nationalityImmigrationChecks(form, countries = []) {
 }
 
 export function resolveAdditionalNationalities(text, countries = []) {
-  const tokens = splitNationalityTokens(text)
+  const tokens = splitNationalityTokens(text, countries)
   if (!tokens.length) return []
 
-  const byCode = new Map(
-    (countries || []).map((c) => [String(c.code || '').toUpperCase(), c.code]),
-  )
-  const byName = new Map(
-    (countries || []).map((c) => [String(c.name || '').toLowerCase(), c.code]),
-  )
-
+  const lookup = buildNationalityLookup(countries)
   const resolved = []
   const seen = new Set()
   for (const token of tokens) {
-    const upper = token.toUpperCase()
-    let code = byCode.get(upper)
-    if (!code) {
-      code = byName.get(token.toLowerCase())
-    }
+    const code = matchNationalityToken(token, lookup)
     if (code && !seen.has(code)) {
       seen.add(code)
       resolved.push(code)
@@ -960,7 +1116,10 @@ export function mapIdentityResponseToForm(data) {
     nameSuffix: strOrEmpty(data.nameSuffix),
     preferredName: strOrEmpty(data.preferredName),
     dateOfBirth: strOrEmpty(data.dateOfBirth),
-    pronouns: strOrEmpty(data.pronouns),
+    ...(() => {
+      const parts = splitPronounsForForm(data.pronouns)
+      return { pronouns: parts.pronouns, _pronounsCustom: parts.custom }
+    })(),
     gender: strOrEmpty(data.gender),
     genderShownToMatches: data.genderShownToMatches || 'MATCHES',
     primaryEmail: strOrEmpty(data.primaryEmail),
@@ -1172,7 +1331,7 @@ export function buildIdentityPayload(form, action) {
     nameSuffix: form.nameSuffix === 'None' ? null : toNullableString(form.nameSuffix),
     preferredName: toNullableString(form.preferredName),
     dateOfBirth: toNullableString(form.dateOfBirth),
-    pronouns: toNullableString(form.pronouns),
+    pronouns: resolvePronounsForPayload(form.pronouns, form._pronounsCustom),
     gender: toNullableString(form.gender),
     genderShownToMatches: form.genderShownToMatches || 'MATCHES',
     secondaryEmail: toNullableString(form.secondaryEmail),
@@ -1369,6 +1528,11 @@ export function validateIdentityForm(form, action, refData) {
   const secEmailErr = validateEmail(form.secondaryEmail)
   if (secEmailErr) errors.secondaryEmail = secEmailErr
 
+  if (isPronounSelfDescribe(form.pronouns)) {
+    const customPronounErr = validateCustomPronoun(form._pronounsCustom, { required: true })
+    if (customPronounErr) errors._pronounsCustom = customPronounErr
+  }
+
   // An already-established primary number is locked (read-only here), so legacy non-US values stay untouched.
   const p1 = form._primaryPhoneLocked
     ? validatePhoneOptional(form.primaryPhone)
@@ -1414,8 +1578,8 @@ export function validateIdentityForm(form, action, refData) {
 
   if (coParenting === 'YES') {
     if (hasChildren !== 'YES') {
-      errors['family.hasChildren'] = 'Co-parenting requires Has children = Yes'
-      errors['relationship.coParenting'] = 'Set Has children to Yes when co-parenting'
+      errors['family.hasChildren'] = CO_PARENTING_HAS_CHILDREN_ERROR
+      errors['relationship.coParenting'] = CO_PARENTING_FIELD_ERROR
     }
     if (childrenCount == null || childrenCount < 1) {
       errors['family.childrenCount'] = 'Number of children must be at least 1 when co-parenting'
@@ -1460,6 +1624,21 @@ export function validateIdentityForm(form, action, refData) {
   if ((form.previousAddresses || []).length > MAX_PREVIOUS_ADDRESSES) {
     errors.previousAddresses = `A maximum of ${MAX_PREVIOUS_ADDRESSES} previous addresses is allowed`
   }
+
+  const languageRows = form.nationality?.languages || []
+  if (languageRows.length > MAX_LANGUAGES) {
+    errors['nationality.languages'] = MAX_LANGUAGES_ERROR
+  }
+  const seenLanguageCodes = new Set()
+  languageRows.forEach((row, i) => {
+    const code = String(row?.languageCode || '').trim().toLowerCase()
+    if (!code) return
+    if (seenLanguageCodes.has(code)) {
+      errors[`nationality.languages.${i}.languageCode`] = DUPLICATE_LANGUAGE_ERROR
+    } else {
+      seenLanguageCodes.add(code)
+    }
+  })
 
   ;(form.educations || []).forEach((edu, i) => {
     const currentYear = new Date().getFullYear()

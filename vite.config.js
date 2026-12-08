@@ -72,6 +72,9 @@ const apiProxy = {
     target: process.env.VITE_API_PROXY_TARGET || API_PROXY_TARGET,
     changeOrigin: true,
     secure: false,
+    // Media upload + DB write can exceed the default proxy timeout on slower links / Firefox.
+    timeout: 180_000,
+    proxyTimeout: 180_000,
   },
   '/uploads': {
     target: process.env.VITE_API_PROXY_TARGET || API_PROXY_TARGET,

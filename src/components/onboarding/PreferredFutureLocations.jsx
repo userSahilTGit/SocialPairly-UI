@@ -16,8 +16,15 @@ import {
 
 const OTHERS = 'Others'
 
-function filterAlphabetical(options, query) {
-  const q = String(query || '').trim().toLowerCase()
+/**
+ * Prefix filter for typeahead. If the query already exactly matches an option
+ * (user picked a city/state), treat it as empty so reopening the list shows
+ * the full catalog — not a one-item leftover after a duplicate add attempt.
+ */
+export function filterLocationOptions(options, query) {
+  const raw = String(query || '').trim()
+  const exact = raw && options.some((item) => item.toLowerCase() === raw.toLowerCase())
+  const q = exact ? '' : raw.toLowerCase()
   const filtered = options
     .filter((item) => !q || item.toLowerCase().startsWith(q))
     .sort((a, b) => a.localeCompare(b))
@@ -122,7 +129,7 @@ export default function PreferredFutureLocations({
   const availableStates = useMemo(() => getStatesForCountry(countryCode), [countryCode])
 
   const filteredStates = useMemo(
-    () => filterAlphabetical(availableStates, customStateMode ? '' : inputState),
+    () => filterLocationOptions(availableStates, customStateMode ? '' : inputState),
     [availableStates, inputState, customStateMode],
   )
 
@@ -132,7 +139,7 @@ export default function PreferredFutureLocations({
   }, [countryCode, inputState, customStateMode])
 
   const filteredCities = useMemo(
-    () => filterAlphabetical(availableCities, customCityMode ? '' : inputCity),
+    () => filterLocationOptions(availableCities, customCityMode ? '' : inputCity),
     [availableCities, inputCity, customCityMode],
   )
 
@@ -181,6 +188,11 @@ export default function PreferredFutureLocations({
     const err = validatePreferredLocationAdd(state, city, locations)
     if (err) {
       setLocalError(err)
+      // Keep the state; clear city so the full city list is available again.
+      setInputCity('')
+      setCustomCityMode(false)
+      setShowCityDropdown(true)
+      window.setTimeout(() => cityInputRef.current?.focus(), 0)
       return
     }
     setLocalError('')

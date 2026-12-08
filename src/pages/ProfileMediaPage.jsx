@@ -7,6 +7,7 @@ import SiteFooter from '../components/SiteFooter'
 import VideoPromptModal from '../components/VideoPromptModal'
 import MediaModal from '../components/MediaModal'
 import { getMediaUrl } from '../utils/mediaUrl'
+import { uploadMediaFile, isUploadProcessingPhase } from '../utils/mediaUpload'
 import { logClientError } from '../utils/safeLog'
 import {
   UploadCloud, Film, Image as ImageIcon, X, GripVertical,
@@ -213,17 +214,10 @@ export default function ProfileMediaPage() {
   }, [myMedia, selectedSlotIndex, previewIndex])
 
   const doUpload = async (file) => {
-    const formData = new FormData()
-    formData.append('file', file)
     try {
-      await api.post('/media/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (event) => {
-          if (!event.total) return
-          setUploadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)))
-        },
+      await uploadMediaFile('/media/upload', file, {
+        onProgress: setUploadProgress,
       })
-      setUploadProgress(100)
       return true
     } catch (err) {
       const message = err.response?.data?.message || `Failed to upload ${file.name}`
@@ -811,7 +805,11 @@ export default function ProfileMediaPage() {
                       <div className="progress-bar" style={{ maxWidth: 300, margin: '0 auto 12px' }}>
                         <div className="progress-fill" style={{ width: `${uploadProgress}%` }} />
                       </div>
-                      <p>Uploading… {uploadProgress}%</p>
+                      <p>
+                        {isUploadProcessingPhase(uploadProgress)
+                          ? 'Processing on server… almost done'
+                          : `Uploading… ${uploadProgress}%`}
+                      </p>
                     </div>
                   ) : (
                     <>

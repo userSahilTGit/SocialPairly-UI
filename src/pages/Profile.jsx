@@ -5,13 +5,16 @@ import MediaModal from '../components/MediaModal'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import { getMediaUrl, isLegacyDiskPhoto, createBlobUrl, revokeBlobUrl } from '../utils/mediaUrl'
+import { uploadMediaFile } from '../utils/mediaUpload'
 import { profileScoreHint, profileScoreTone } from '../utils/profileScore'
 import { readCompletionPercentage } from '../utils/profileCompletion'
 import PhoneVerifyPanel from '../components/PhoneVerifyPanel'
 import SiteFooter from '../components/SiteFooter'
+import IcebreakerAnswerInput from '../components/IcebreakerAnswerInput'
+import { normalizeAnswerForType, validateAnswerForType } from '../utils/questionAnswers'
 import {
   Camera, CheckCircle2, ChevronRight, Eye, Edit3, Images, User, Briefcase, GraduationCap,
-  Sliders, Heart, Users, MapPin, PhoneCall, Play,
+  MessageSquareQuote, Sliders, Heart, Users, MapPin, PhoneCall, Play,
   Plus, UploadCloud, Video, X, LayoutDashboard, UserCheck, Sparkles, Shield,
 } from 'lucide-react'
 
@@ -65,6 +68,11 @@ export default function Profile() {
     interests: '',
   })
   const [educations, setEducations] = useState([emptyEducation])
+  const [questions, setQuestions] = useState([])
+  const [answers, setAnswers] = useState({})
+  const [draftAnswers, setDraftAnswers] = useState({})
+  const [editingPrompts, setEditingPrompts] = useState(false)
+  const [savingPrompts, setSavingPrompts] = useState(false)
   const [identity, setIdentity] = useState(null)
 
   const fetchUserMedia = useCallback(async () => {
@@ -81,8 +89,9 @@ export default function Profile() {
 
   const loadProfile = useCallback(async () => {
     try {
-      const [profileRes, identityRes, completionRes] = await Promise.all([
+      const [profileRes, questionsRes, identityRes, completionRes] = await Promise.all([
         api.get('/profile'),
+        api.get('/questions').catch(() => ({ data: [] })),
         api.get('/onboarding/identity').catch(() => ({ data: null })),
         api.get('/profile/completion').catch(() => ({ data: null })),
       ])
@@ -121,6 +130,12 @@ export default function Profile() {
       }
 
       setIdentity(identityRes.data || null)
+      setQuestions(questionsRes.data || [])
+      const initialAnswers = {}
+      ;(questionsRes.data || []).forEach((q) => {
+        initialAnswers[q.id] = q.answerValue || ''
+      })
+      setAnswers(initialAnswers)
     } catch {
       setError('Failed to load profile data')
       // Still try to refresh completion independently so the score stays accurate
@@ -154,16 +169,63 @@ export default function Profile() {
       return preview
     })
     setPhotoBroken(false)
-    const data = new FormData()
-    data.append('file', file)
     try {
-      await api.post('/profile/photo', data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
+      await uploadMediaFile('/profile/photo', file)
       setMessage('Photo updated')
       await Promise.all([refreshUser(), fetchUserMedia()])
     } catch (err) {
       setError(err.response?.data?.message || 'Photo upload failed')
+    }
+  }
+
+  const openPromptEditor = () => {
+    setDraftAnswers({ ...answers })
+    setEditingPrompts(true)
+    setError('')
+    setMessage('')
+  }
+
+  const handleSavePrompts = async () => {
+    if (questions.length === 0) {
+      setError('No icebreaker prompts are available yet. Please try again later.')
+      return
+    }
+
+    for (const q of questions) {
+      const err = validateAnswerForType(q.type, draftAnswers[q.id], { required: !!q.required })
+      if (err) {
+        setError(`${q.questionText}: ${err}`)
+        return
+      }
+    }
+
+    const payload = questions
+      .map((q) => ({
+        questionId: q.id,
+        answerValue: normalizeAnswerForType(q.type, draftAnswers[q.id]),
+      }))
+      .filter((row) => row.answerValue)
+
+    if (payload.length === 0) {
+      setError('Answer at least one prompt before saving.')
+      return
+    }
+
+    setSavingPrompts(true)
+    setError('')
+    try {
+      await api.post('/questions/answers', payload)
+      const nextAnswers = { ...answers }
+      payload.forEach((row) => {
+        nextAnswers[row.questionId] = row.answerValue
+      })
+      setAnswers(nextAnswers)
+      setEditingPrompts(false)
+      setMessage('Icebreaker prompts updated')
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to save icebreaker prompts')
+    } finally {
+      setSavingPrompts(false)
     }
   }
 
@@ -234,6 +296,7 @@ export default function Profile() {
     : !photoBroken && primaryMedia
       ? getMediaUrl(primaryMedia)
       : null
+  const answeredPrompts = questions.filter((q) => answers[q.id])
   const dash = (value) => value || 'Not added yet'
   const tabBtn = (id, Icon, label) => (
     <button
@@ -429,7 +492,7 @@ export default function Profile() {
         <nav className="sp-profile-tabs" aria-label="Profile sections">
           {tabBtn('overview', LayoutDashboard, 'Overview & Gallery')}
           {tabBtn('identity', UserCheck, 'Identity & Background')}
-          {tabBtn('lifestyle', Sparkles, 'Lifestyle')}
+          {tabBtn('lifestyle', Sparkles, 'Lifestyle & Prompts')}
           {tabBtn('contact', Shield, 'Contact & Privacy')}
         </nav>
 
@@ -519,6 +582,34 @@ export default function Profile() {
                     </div>
                   </div>
                 </div>
+              </section>
+
+              <section className="sp-card">
+                <div className="sp-card-head">
+                  <h2><MessageSquareQuote className="w-5 h-5 text-rose-500" /> Icebreaker Prompts</h2>
+                  <button type="button" className="sp-soft-btn rose" onClick={openPromptEditor}>
+                    <Plus className="w-3.5 h-3.5" /> {answeredPrompts.length === 0 ? 'Add answers' : 'Edit'}
+                  </button>
+                </div>
+                {answeredPrompts.length === 0 ? (
+                  <div className="sp-prompt-empty">
+                    <p className="sp-muted">
+                      Icebreaker prompts help matches start a conversation with you. Answer a few short questions so people know how to break the ice.
+                    </p>
+                    <button type="button" className="sp-text-link" onClick={openPromptEditor}>
+                      Answer prompts
+                    </button>
+                  </div>
+                ) : (
+                  <div className="sp-prompts">
+                    {answeredPrompts.slice(0, 4).map((q, i) => (
+                      <div key={q.id} className={`sp-prompt ${i % 2 ? 'alt' : ''}`}>
+                        <div className="q">{q.questionText}</div>
+                        <div className="a">&ldquo;{answers[q.id]}&rdquo;</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
 
             </div>
@@ -617,6 +708,12 @@ export default function Profile() {
                 <div className="label">Relationship Goals</div>
                 <p>{dash(marital)}{form.lifestyle ? ` · ${form.lifestyle}` : ''}</p>
               </div>
+              {answeredPrompts.slice(0, 2).map((q) => (
+                <div key={q.id} className="sp-lifestyle-tile">
+                  <div className="label">{q.questionText}</div>
+                  <p>{answers[q.id]}</p>
+                </div>
+              ))}
             </div>
           </section>
         )}
@@ -692,6 +789,66 @@ export default function Profile() {
         onClose={() => setActiveMedia(null)}
         onNavigate={setActiveMedia}
       />
+
+      {editingPrompts && (
+        <div className="modal-overlay active" onClick={() => !savingPrompts && setEditingPrompts(false)}>
+          <div className="sp-prompt-editor" onClick={(e) => e.stopPropagation()}>
+            <div className="sp-prompt-editor-head">
+              <div>
+                <h3>Icebreaker Prompts</h3>
+                <p>Share short answers that help others start a natural conversation with you. Answer fields follow each question type (text, number, date, or choices).</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setEditingPrompts(false)}
+                disabled={savingPrompts}
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="sp-prompt-editor-body">
+              {questions.length === 0 ? (
+                <p className="sp-muted">No prompts are available right now. Please check back soon.</p>
+              ) : (
+                questions.map((q) => (
+                  <label key={q.id} className="sp-prompt-field">
+                    <span>
+                      {q.questionText}
+                      {q.required ? ' *' : ''}
+                      <em className="sp-prompt-type">{String(q.type || 'TEXT')}</em>
+                    </span>
+                    <IcebreakerAnswerInput
+                      question={q}
+                      value={draftAnswers[q.id] || ''}
+                      onChange={(next) => setDraftAnswers((prev) => ({ ...prev, [q.id]: next }))}
+                    />
+                  </label>
+                ))
+              )}
+            </div>
+            <div className="sp-prompt-editor-footer">
+              <button
+                type="button"
+                className="sp-soft-btn purple"
+                onClick={() => setEditingPrompts(false)}
+                disabled={savingPrompts}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="sp-soft-btn rose"
+                onClick={handleSavePrompts}
+                disabled={savingPrompts || questions.length === 0}
+              >
+                {savingPrompts ? 'Saving…' : 'Save answers'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <SiteFooter />
     </>

@@ -252,6 +252,11 @@ export default function OnboardingShell({
                   </div>
                   <h1>{current?.full}</h1>
                   <p>{STEP_DESCRIPTIONS[currentStepId] || STEP_DESCRIPTIONS.identity}</p>
+                  {currentStepId !== 'faith' && (
+                    <p className="ob-required-legend">
+                      Fields marked with <span className="ob-required-marker" aria-hidden="true">*</span> are required.
+                    </p>
+                  )}
                 </div>
                 {(expandAll || collapseAll) && (
                   <div className="ob-banner-actions">

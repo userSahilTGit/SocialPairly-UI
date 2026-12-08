@@ -413,11 +413,14 @@ describe('utils comprehensive branch coverage', () => {
       expect(validateCareerAlphanumeric('Tech123', 'Industry')).toMatch(/letters and spaces only/)
       expect(validateCareerAlphanumeric('Software Engineering', 'Industry')).toBeNull()
 
-      expect(formatStateOrDlNumber('AB1234567899')).toBe('12345678')
+      expect(formatStateOrDlNumber('AB12-345!@')).toBe('AB12345')
+      expect(formatStateOrDlNumber('ab12cd34ef99')).toBe('AB12CD34')
       expect(validateIdDocumentNumber('STATE_ID', '')).toBeNull()
-      expect(validateIdDocumentNumber('STATE_ID', '1234')).toMatch(/State ID number must be exactly 8 digits/)
-      expect(validateIdDocumentNumber('DRIVER_LICENSE', '1234')).toMatch(/Driver's license number must be exactly 8 digits/)
+      expect(validateIdDocumentNumber('STATE_ID', '1234')).toMatch(/8 letters or numbers/)
+      expect(validateIdDocumentNumber('DRIVER_LICENSE', '1234')).toMatch(/8 letters or numbers/)
       expect(validateIdDocumentNumber('DRIVER_LICENSE', '12345678')).toBeNull()
+      expect(validateIdDocumentNumber('STATE_ID', 'AB12CD34')).toBeNull()
+      expect(validateIdDocumentNumber('DRIVER_LICENSE', 'AB12-CD3')).toMatch(/8 letters or numbers/)
       expect(validateIdDocumentNumber('PASSPORT', 'X'.repeat(101))).toMatch(/too long/)
       expect(validateIdDocumentNumber('PASSPORT', 'A1234567')).toBeNull()
 

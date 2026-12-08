@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext'
 import { readCompletionPercentage } from '../../utils/profileCompletion'
 import OnboardingShell from '../../components/onboarding/OnboardingShell'
 import AccordionSection from '../../components/onboarding/AccordionSection'
+import { RequiredLabel } from '../../components/RequiredMarker'
 
 const TRAIT_OPTIONS = [
   'Warm', 'Ambitious', 'Playful', 'Grounded', 'Adventurous',
@@ -285,7 +286,7 @@ export default function PersonalityLifestylePage() {
         onToggle={toggleSection}
         hidden={!sectionVisible('about', ['about', 'headline', 'story', 'friends'])}
       >        <div className="form-group">
-          <label htmlFor="p-headline">Short headline</label>
+          <label htmlFor="p-headline"><RequiredLabel required>Short headline</RequiredLabel></label>
           <input
             id="p-headline"
             value={form.headline}
@@ -293,12 +294,13 @@ export default function PersonalityLifestylePage() {
             placeholder="Adventurous soul looking for a meaningful connection"
             maxLength={200}
             aria-invalid={!!fieldErrors.headline}
+            aria-required="true"
           />
           {fieldErrors.headline && <em className="field-error">{fieldErrors.headline}</em>}
         </div>
 
         <div className="form-group">
-          <label htmlFor="p-about">Tell us about yourself</label>
+          <label htmlFor="p-about"><RequiredLabel required>Tell us about yourself</RequiredLabel></label>
           <textarea
             id="p-about"
             value={form.aboutStory}
@@ -306,6 +308,7 @@ export default function PersonalityLifestylePage() {
             rows={4}
             placeholder="I love hiking on weekends, cooking new recipes, and deep conversations…"
             aria-invalid={!!fieldErrors.aboutStory}
+            aria-required="true"
           />
           <small style={{ display: 'block', textAlign: 'right', color: '#6b7280' }}>
             {aboutLen}/{MAX_ABOUT}
