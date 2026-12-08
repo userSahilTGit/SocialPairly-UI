@@ -1248,6 +1248,41 @@
   border-color: #d946ef;
   background: rgba(217, 70, 239, 0.1);
 }
+[data-theme="dark"] .events-form-input.has-error {
+  border-color: #f87171;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.2);
+}
+[data-theme="dark"] .events-field-error {
+  color: #fca5a5;
+}
+[data-theme="dark"] .events-form-hint {
+  color: #94a3b8;
+}
+[data-theme="dark"] .events-member-profile-btn:hover .events-member-name {
+  color: #e879f9;
+}
+[data-theme="dark"] .btn-member-action {
+  background: #0c1220;
+  border-color: #1f293d;
+  color: #cbd5e1;
+}
+[data-theme="dark"] .btn-member-action:hover:not(:disabled) {
+  border-color: #d946ef;
+  color: #e879f9;
+}
+[data-theme="dark"] .btn-member-action.danger {
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+[data-theme="dark"] .btn-member-action.danger:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.12);
+  border-color: #f87171;
+  color: #fecaca;
+}
+[data-theme="dark"] .events-sub-tag.subscribed { background: rgba(74, 222, 128, 0.12); color: #86efac; }
+[data-theme="dark"] .events-sub-tag.unsubscribed { background: rgba(251, 191, 36, 0.12); color: #fcd34d; }
+[data-theme="dark"] .events-sub-tag.tokens { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; }
+[data-theme="dark"] .events-sub-tag.low { background: rgba(248, 113, 113, 0.12); color: #fca5a5; }
 
 /* ===== Admin finance ===== */
 [data-theme="dark"] .finance-table-wrapper,

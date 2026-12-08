@@ -1108,3 +1108,147 @@
     border: 1px solid #ddd6fe;
     border-radius: 12px;
 }
+
+.events-form-input.has-error {
+    border-color: #f87171;
+    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18);
+}
+
+.events-field-error {
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #dc2626;
+}
+
+.events-form-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.events-members-picker.has-error {
+    outline: 2px solid rgba(248, 113, 113, 0.6);
+    outline-offset: 4px;
+    border-radius: 12px;
+}
+
+.events-members-picker:focus {
+    outline: none;
+}
+
+.events-members-picker.has-error:focus {
+    outline: 2px solid rgba(248, 113, 113, 0.6);
+}
+
+.events-subscription-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.events-rsvp-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 4px 0 12px;
+}
+
+.events-member-profile-btn {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 14px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.events-member-profile-btn:hover .events-member-name {
+    color: #7c3aed;
+    text-decoration: underline;
+}
+
+.events-member-profile-btn:focus-visible {
+    outline: 2px solid #8b5cf6;
+    outline-offset: 4px;
+    border-radius: 10px;
+}
+
+.events-member-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.btn-member-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.btn-member-action:hover:not(:disabled) {
+    border-color: #8b5cf6;
+    color: #7c3aed;
+}
+
+.btn-member-action.danger {
+    border-color: #fecaca;
+    color: #dc2626;
+}
+
+.btn-member-action.danger:hover:not(:disabled) {
+    background: #fef2f2;
+    border-color: #f87171;
+    color: #b91c1c;
+}
+
+.btn-member-action:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.events-candidate-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.events-candidate-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.events-sub-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.events-sub-tag.subscribed { background: #dcfce7; color: #15803d; }
+.events-sub-tag.unsubscribed { background: #fef3c7; color: #b45309; }
+.events-sub-tag.tokens { background: #f1f5f9; color: #475569; }
+.events-sub-tag.low { background: #fee2e2; color: #dc2626; }
+
+.events-candidate-view {
+    width: 30px;
+    height: 30px;
+}

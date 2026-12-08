@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Navbar from '../components/Navbar'
 import SiteFooter from '../components/SiteFooter'
+import AdminUserProfileModal from '../components/AdminUserProfileModal'
 import api from '../api/axios'
 import { getMediaUrl } from '../utils/mediaUrl'
 import {
+    BellRing,
     Bookmark,
     Calendar,
     Check,
     ChevronDown,
     ClipboardList,
+    Eye,
     Heart,
     Megaphone,
     Pencil,
@@ -17,10 +20,43 @@ import {
     Send,
     SlidersHorizontal,
     Trash2,
+    UserMinus,
     Users,
     X,
 } from 'lucide-react'
 import './AdminEvents.css'
+
+/** Builder fields in on-screen order; the first invalid one is scrolled into view on publish/save. */
+const FORM_FIELD_ORDER = [
+    'title',
+    'tokenCost',
+    'venueLatitude',
+    'venueLongitude',
+    'location',
+    'venueName',
+    'eventDate',
+    'eventTime',
+    'stateCode',
+    'fipsCode',
+    'members',
+]
+
+const SUBSCRIPTION_FILTERS = [
+    { value: 'all', label: 'All users' },
+    { value: 'subscribed', label: 'Subscribed' },
+    { value: 'unsubscribed', label: 'Unsubscribed' },
+]
+
+const RSVP_LABELS = {
+    pending: 'Pending',
+    accepted: 'Accepted',
+    declined: 'Rejected',
+    checked_in: 'Checked In',
+}
+
+function rsvpLabel(status) {
+    return RSVP_LABELS[status] || status
+}
 
 const EMPTY_FORM = {
     title: '',
@@ -141,6 +177,12 @@ export default function AdminEvents() {
     const [verifyCodes, setVerifyCodes] = useState({})
     const [verifyLoading, setVerifyLoading] = useState({})
 
+    const [subscriptionFilter, setSubscriptionFilter] = useState('all')
+    const [fieldErrors, setFieldErrors] = useState({})
+    const [profileView, setProfileView] = useState(null)
+    const [participantBusy, setParticipantBusy] = useState({})
+    const [publishedMemberIds, setPublishedMemberIds] = useState(new Set())
+
     const loadStats = useCallback(async () => {
         const res = await api.get('/admin/events/stats')
         setStats(res.data)
@@ -171,6 +213,7 @@ export default function AdminEvents() {
                 profession: candidateFilters.profession || undefined,
                 educationLevel: candidateFilters.educationLevel || undefined,
                 maritalStatus: candidateFilters.maritalStatus || undefined,
+                subscription: subscriptionFilter !== 'all' ? subscriptionFilter : undefined,
             }
             const res = await api.get('/admin/events/candidates', { params })
             setCandidates(res.data)
@@ -179,7 +222,7 @@ export default function AdminEvents() {
         } finally {
             setCandidatesLoading(false)
         }
-    }, [candidateQuery, candidateFilters])
+    }, [candidateQuery, candidateFilters, subscriptionFilter])
 
     useEffect(() => {
         const init = async () => {
@@ -244,9 +287,12 @@ export default function AdminEvents() {
         setLiveNotificationActive(false)
         setForm({ ...EMPTY_FORM, customPerksText: '' })
         setSelectedMembers(new Set())
+        setPublishedMemberIds(new Set())
         setCandidateQuery('')
         setCandidateFilters(EMPTY_FILTERS)
         setFilterDraft(EMPTY_FILTERS)
+        setSubscriptionFilter('all')
+        setFieldErrors({})
         setPerksDropdownOpen(false)
         setMessage({ type: '', text: '' })
         setActiveTab('builder')
@@ -276,9 +322,31 @@ export default function AdminEvents() {
             venueLongitude: detail.venueLongitude ?? '',
             notifyRadiusMiles: detail.notifyRadiusMiles ?? 100,
         })
-        setSelectedMembers(new Set(detail.participants.map((p) => p.userId)))
+        const memberIds = detail.participants.map((p) => p.userId)
+        setSelectedMembers(new Set(memberIds))
+        setPublishedMemberIds(detail.status === 'published' ? new Set(memberIds) : new Set())
+        setSubscriptionFilter('all')
+        setFieldErrors({})
         setMessage({ type: '', text: '' })
         setActiveTab('builder')
+    }
+
+    const setField = (name, value) => {
+        setForm((prev) => ({ ...prev, [name]: value }))
+        clearFieldError(name)
+    }
+
+    const clearFieldError = (name) => {
+        setFieldErrors((prev) => {
+            if (!prev[name]) return prev
+            const next = { ...prev }
+            delete next[name]
+            return next
+        })
+    }
+
+    const openProfile = (userId, participant = null) => {
+        setProfileView({ userId, participant })
     }
 
     const clearCandidateFilters = () => {
@@ -298,6 +366,7 @@ export default function AdminEvents() {
             else next.add(userId)
             return next
         })
+        clearFieldError('members')
     }
 
     const togglePerk = (perk) => {
@@ -331,27 +400,56 @@ export default function AdminEvents() {
         setForm((prev) => ({ ...prev, customPerksText: '' }))
     }
 
-    const validateForm = () => {
-        if (!form.title.trim()) return 'Event title is required'
-        if (!form.location.trim()) return 'Location is required'
-        if (!form.venueName.trim()) return 'Venue name is required'
-        if (!form.eventDate) return 'Event date is required'
-        if (!form.eventTime) return 'Event time is required'
-        if (!/^[A-Za-z]{2}$/.test(form.stateCode.trim())) return 'State code must be 2 letters'
-        if (!/^\d{5}$/.test(form.fipsCode.trim())) return 'FIPS code must be 5 digits'
-        if (form.tokenCost === '' || Number(form.tokenCost) < 0) return 'Token cost must be 0 or more'
+    const collectFormErrors = () => {
+        const errors = {}
+        if (!form.title.trim()) errors.title = 'Event title is required'
+        if (!form.location.trim()) errors.location = 'Location is required'
+        if (!form.venueName.trim()) errors.venueName = 'Venue name is required'
+        if (!form.eventDate) errors.eventDate = 'Event date is required'
+        if (!form.eventTime) errors.eventTime = 'Event time is required'
+        if (!/^[A-Za-z]{2}$/.test(form.stateCode.trim())) errors.stateCode = 'State code must be 2 letters'
+        if (!/^\d{5}$/.test(form.fipsCode.trim())) errors.fipsCode = 'FIPS code must be 5 digits'
+        if (form.tokenCost === '' || Number(form.tokenCost) < 0) errors.tokenCost = 'Token cost must be 0 or more'
         if (form.enrollmentType === 'OPEN') {
-            if (form.venueLatitude === '' || form.venueLongitude === '') {
-                return 'Open events require venue latitude and longitude'
-            }
-            if (Number.isNaN(Number(form.venueLatitude)) || Number.isNaN(Number(form.venueLongitude))) {
-                return 'Venue coordinates must be valid numbers'
-            }
+            if (form.venueLatitude === '') errors.venueLatitude = 'Venue latitude is required for open events'
+            else if (Number.isNaN(Number(form.venueLatitude))) errors.venueLatitude = 'Latitude must be a valid number'
+            if (form.venueLongitude === '') errors.venueLongitude = 'Venue longitude is required for open events'
+            else if (Number.isNaN(Number(form.venueLongitude))) errors.venueLongitude = 'Longitude must be a valid number'
         } else if (selectedMembers.size === 0) {
-            return 'Select at least one member'
+            errors.members = 'Select at least one member'
         }
-        return null
+        return errors
     }
+
+    /** Highlights every invalid field, scrolls to the first one, and returns the banner text (or null). */
+    const validateForm = () => {
+        const errors = collectFormErrors()
+        setFieldErrors(errors)
+        const first = FORM_FIELD_ORDER.find((key) => errors[key])
+        if (!first) return null
+        requestAnimationFrame(() => {
+            const el = document.querySelector(`[data-field="${first}"]`)
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                el.focus?.({ preventScroll: true })
+            }
+        })
+        const extra = Object.keys(errors).length - 1
+        return extra > 0
+            ? `${errors[first]} — plus ${extra} more field${extra > 1 ? 's' : ''} highlighted below`
+            : errors[first]
+    }
+
+    const fieldClass = (name) => `events-form-input${fieldErrors[name] ? ' has-error' : ''}`
+
+    const renderFieldError = (name) => (fieldErrors[name]
+        ? <div className="events-field-error" role="alert">{fieldErrors[name]}</div>
+        : null)
+
+    const removedSinceOpen = useMemo(
+        () => [...publishedMemberIds].filter((id) => !selectedMembers.has(id)),
+        [publishedMemberIds, selectedMembers],
+    )
 
     const refreshAfterSave = async (eventId) => {
         await Promise.all([loadStats(), loadEvents('all')])
@@ -395,14 +493,26 @@ export default function AdminEvents() {
             setMessage({ type: 'error', text: error })
             return
         }
+        const removedCount = form.enrollmentType === 'OPEN' ? 0 : removedSinceOpen.length
+        if (removedCount > 0 && !window.confirm(
+            `${removedCount} member${removedCount > 1 ? 's' : ''} will be removed from this published event. `
+            + 'They will be emailed, and any tokens they spent on this event will be refunded right away. Continue?',
+        )) {
+            return
+        }
+        const addedCount = form.enrollmentType === 'OPEN'
+            ? 0
+            : [...selectedMembers].filter((id) => !publishedMemberIds.has(id)).length
         setSaving(true)
         setMessage({ type: '', text: '' })
         try {
             const payload = buildPayload(form, [...selectedMembers], liveNotificationActive)
             await api.put(`/admin/events/${editingEventId}`, payload)
-            const msg = liveNotificationActive
-                ? 'Event updated — notification emails sent to participants'
-                : 'Event updated successfully'
+            const parts = ['Event updated successfully']
+            if (addedCount > 0) parts.push(`${addedCount} new member${addedCount > 1 ? 's' : ''} invited by email`)
+            if (removedCount > 0) parts.push(`${removedCount} member${removedCount > 1 ? 's' : ''} removed and refunded`)
+            if (liveNotificationActive) parts.push('update emails sent to participants')
+            const msg = parts.join(' — ')
             setMessage({ type: 'success', text: msg })
             setLiveNotificationActive(false)
             await refreshAfterSave(editingEventId)
@@ -464,6 +574,55 @@ export default function AdminEvents() {
             setSaving(false)
         }
     }
+
+    const setBusy = (userId, value) => setParticipantBusy((prev) => ({ ...prev, [userId]: value }))
+
+    const handleRemoveParticipant = async (participant) => {
+        const spent = participant.bookingTokensSpent || 0
+        const refundNote = spent > 0
+            ? ` Their ${spent} token${spent > 1 ? 's' : ''} for this event will be refunded right away.`
+            : ''
+        if (!window.confirm(`Remove ${participant.displayName || 'this member'} from "${eventDetail.title}"?`
+            + `${refundNote} They will be notified by email.`)) {
+            return
+        }
+        setBusy(participant.userId, 'remove')
+        try {
+            const res = await api.delete(`/admin/events/${eventDetail.id}/participants/${participant.userId}`)
+            setEventDetail(res.data)
+            setMessage({
+                type: 'success',
+                text: spent > 0
+                    ? `${participant.displayName} was removed and ${spent} token${spent > 1 ? 's were' : ' was'} refunded. A notification email was sent.`
+                    : `${participant.displayName} was removed. A notification email was sent.`,
+            })
+            await Promise.all([loadStats(), loadEvents('all')])
+        } catch (err) {
+            setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to remove member' })
+        } finally {
+            setBusy(participant.userId, null)
+        }
+    }
+
+    const handleRemindParticipant = async (participant) => {
+        setBusy(participant.userId, 'remind')
+        try {
+            await api.post(`/admin/events/${eventDetail.id}/participants/${participant.userId}/remind`)
+            setMessage({ type: 'success', text: `Invitation reminder sent to ${participant.displayName}` })
+        } catch (err) {
+            setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to send reminder' })
+        } finally {
+            setBusy(participant.userId, null)
+        }
+    }
+
+    const rsvpSummary = useMemo(() => {
+        const counts = { pending: 0, accepted: 0, declined: 0, checked_in: 0 }
+        for (const p of eventDetail?.participants || []) {
+            if (counts[p.rsvpStatus] != null) counts[p.rsvpStatus] += 1
+        }
+        return counts
+    }, [eventDetail])
 
     const handleVerifyCode = async (userId) => {
         const code = verifyCodes[userId]
@@ -705,26 +864,95 @@ export default function AdminEvents() {
                                         )}
 
                                         <div className="events-members-section">
-                                            <h4>Group Members &amp; Live Response Status</h4>
-                                            <p className="events-members-note">User updates reflect live.</p>
+                                            <h4>
+                                                {eventDetail.enrollmentType === 'OPEN'
+                                                    ? 'Enrolled Members & Booking Status'
+                                                    : 'Group Members & Live Response Status'}
+                                            </h4>
+                                            <p className="events-members-note">
+                                                User updates reflect live. Click a member to view their full profile.
+                                                {eventDetail.tokenCost > 0 && (
+                                                    <> {eventDetail.enrollmentType === 'OPEN' ? 'Booking' : 'Accepting'} this event costs {eventDetail.tokenCost} tokens.</>
+                                                )}
+                                            </p>
+                                            {eventDetail.participants.length > 0 && (
+                                                <div className="events-rsvp-summary">
+                                                    {['accepted', 'pending', 'declined', 'checked_in'].map((status) => (
+                                                        <span key={status} className={`events-rsvp-badge ${status}`}>
+                                                            {rsvpLabel(status)}: {rsvpSummary[status]}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {eventDetail.participants.length === 0 && (
+                                                <div className="events-empty-state">No members in this event yet.</div>
+                                            )}
                                             {eventDetail.participants.map((p) => (
                                                 <div key={p.id}>
                                                     <div className="events-member-row">
-                                                        <div className="events-member-avatar">
-                                                            {p.profilePhotoUrl ? (
-                                                                <img src={getMediaUrl(p.profilePhotoUrl)} alt="" />
-                                                            ) : (
-                                                                p.displayName?.[0]?.toUpperCase() || '?'
+                                                        <button
+                                                            type="button"
+                                                            className="events-member-profile-btn"
+                                                            onClick={() => openProfile(p.userId, p)}
+                                                            title="View full profile"
+                                                        >
+                                                            <div className="events-member-avatar">
+                                                                {p.profilePhotoUrl ? (
+                                                                    <img src={getMediaUrl(p.profilePhotoUrl)} alt="" />
+                                                                ) : (
+                                                                    p.displayName?.[0]?.toUpperCase() || '?'
+                                                                )}
+                                                            </div>
+                                                            <div className="events-member-info">
+                                                                <div className="events-member-name">{p.displayName}</div>
+                                                                <div className="events-member-code">{p.participantCode}</div>
+                                                                <div className="events-member-sub">
+                                                                    {[
+                                                                        p.occupation,
+                                                                        p.subscribed ? 'Subscribed' : 'Unsubscribed',
+                                                                        p.bookingTokensSpent > 0 ? `${p.bookingTokensSpent} tokens spent` : null,
+                                                                    ].filter(Boolean).join(' • ')}
+                                                                </div>
+                                                            </div>
+                                                        </button>
+                                                        <span className={`events-rsvp-badge ${p.rsvpStatus}`}>
+                                                            {rsvpLabel(p.rsvpStatus)}
+                                                        </span>
+                                                        <div className="events-member-actions">
+                                                            <button
+                                                                type="button"
+                                                                className="btn-member-action"
+                                                                onClick={() => openProfile(p.userId, p)}
+                                                                title="View profile"
+                                                                aria-label={`View ${p.displayName} profile`}
+                                                            >
+                                                                <Eye size={14} />
+                                                            </button>
+                                                            {eventDetail.status === 'published' && p.rsvpStatus === 'pending' && eventDetail.enrollmentType !== 'OPEN' && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn-member-action"
+                                                                    disabled={!!participantBusy[p.userId]}
+                                                                    onClick={() => handleRemindParticipant(p)}
+                                                                    title="Send invitation reminder"
+                                                                    aria-label={`Send reminder to ${p.displayName}`}
+                                                                >
+                                                                    <BellRing size={14} />
+                                                                </button>
+                                                            )}
+                                                            {eventDetail.status === 'published' && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn-member-action danger"
+                                                                    disabled={!!participantBusy[p.userId]}
+                                                                    onClick={() => handleRemoveParticipant(p)}
+                                                                    title="Remove from event and refund tokens"
+                                                                    aria-label={`Remove ${p.displayName} from event`}
+                                                                >
+                                                                    <UserMinus size={14} />
+                                                                </button>
                                                             )}
                                                         </div>
-                                                        <div className="events-member-info">
-                                                            <div className="events-member-name">{p.displayName}</div>
-                                                            <div className="events-member-code">{p.participantCode}</div>
-                                                            <div className="events-member-sub">{p.occupation || '—'}</div>
-                                                        </div>
-                                                        <span className={`events-rsvp-badge ${p.rsvpStatus}`}>
-                                                            {p.rsvpStatus === 'checked_in' ? 'Checked In' : p.rsvpStatus}
-                                                        </span>
                                                     </div>
                                                     {eventDetail.status === 'published' && (
                                                         <div className="events-verify-row">
@@ -751,6 +979,8 @@ export default function AdminEvents() {
                                                                         Verify
                                                                     </button>
                                                                 </>
+                                                            ) : p.rsvpStatus === 'declined' ? (
+                                                                <span className="events-members-note">Invitation rejected by member</span>
                                                             ) : (
                                                                 <span className="events-members-note">Awaiting invitation acceptance</span>
                                                             )}
@@ -778,11 +1008,13 @@ export default function AdminEvents() {
                                 <label className="events-form-label">Event Title / Code</label>
                                 <input
                                     type="text"
-                                    className="events-form-input"
+                                    data-field="title"
+                                    className={fieldClass('title')}
                                     placeholder="e.g. Bay Area Connections - Event SP-2048"
                                     value={form.title}
-                                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                                    onChange={(e) => setField('title', e.target.value)}
                                 />
+                                {renderFieldError('title')}
                             </div>
 
                             <div className="events-form-row">
@@ -799,14 +1031,23 @@ export default function AdminEvents() {
                                     </select>
                                 </div>
                                 <div className="events-form-group">
-                                    <label className="events-form-label">Tokens to book a slot</label>
+                                    <label className="events-form-label">
+                                        {form.enrollmentType === 'OPEN' ? 'Tokens to book a slot' : 'Tokens to accept the invite'}
+                                    </label>
                                     <input
                                         type="number"
                                         min="0"
-                                        className="events-form-input"
+                                        data-field="tokenCost"
+                                        className={fieldClass('tokenCost')}
                                         value={form.tokenCost}
-                                        onChange={(e) => setForm({ ...form, tokenCost: e.target.value })}
+                                        onChange={(e) => setField('tokenCost', e.target.value)}
                                     />
+                                    <div className="events-form-hint">
+                                        {form.enrollmentType === 'OPEN'
+                                            ? 'Deducted when a member books a slot. Refunded if you remove them.'
+                                            : 'Deducted when an invited member accepts. Members with fewer tokens must buy more before accepting. Refunded if you remove them.'}
+                                    </div>
+                                    {renderFieldError('tokenCost')}
                                 </div>
                             </div>
 
@@ -842,22 +1083,26 @@ export default function AdminEvents() {
                                         <input
                                             type="number"
                                             step="any"
-                                            className="events-form-input"
+                                            data-field="venueLatitude"
+                                            className={fieldClass('venueLatitude')}
                                             placeholder="e.g. 13.0827"
                                             value={form.venueLatitude}
-                                            onChange={(e) => setForm({ ...form, venueLatitude: e.target.value })}
+                                            onChange={(e) => setField('venueLatitude', e.target.value)}
                                         />
+                                        {renderFieldError('venueLatitude')}
                                     </div>
                                     <div className="events-form-group">
                                         <label className="events-form-label">Venue longitude</label>
                                         <input
                                             type="number"
                                             step="any"
-                                            className="events-form-input"
+                                            data-field="venueLongitude"
+                                            className={fieldClass('venueLongitude')}
                                             placeholder="e.g. 80.2707"
                                             value={form.venueLongitude}
-                                            onChange={(e) => setForm({ ...form, venueLongitude: e.target.value })}
+                                            onChange={(e) => setField('venueLongitude', e.target.value)}
                                         />
+                                        {renderFieldError('venueLongitude')}
                                     </div>
                                     <div className="events-form-group">
                                         <label className="events-form-label">Notify radius (miles, max 100)</label>
@@ -878,21 +1123,25 @@ export default function AdminEvents() {
                                     <label className="events-form-label">Location / Area</label>
                                     <input
                                         type="text"
-                                        className="events-form-input"
+                                        data-field="location"
+                                        className={fieldClass('location')}
                                         placeholder="e.g. Bay Area, CA"
                                         value={form.location}
-                                        onChange={(e) => setForm({ ...form, location: e.target.value })}
+                                        onChange={(e) => setField('location', e.target.value)}
                                     />
+                                    {renderFieldError('location')}
                                 </div>
                                 <div className="events-form-group">
                                     <label className="events-form-label">Venue Name</label>
                                     <input
                                         type="text"
-                                        className="events-form-input"
+                                        data-field="venueName"
+                                        className={fieldClass('venueName')}
                                         placeholder="e.g. Santa Clara, CA Venue Lounge"
                                         value={form.venueName}
-                                        onChange={(e) => setForm({ ...form, venueName: e.target.value })}
+                                        onChange={(e) => setField('venueName', e.target.value)}
                                     />
+                                    {renderFieldError('venueName')}
                                 </div>
                             </div>
 
@@ -901,19 +1150,23 @@ export default function AdminEvents() {
                                     <label className="events-form-label">Event Date</label>
                                     <input
                                         type="date"
-                                        className="events-form-input"
+                                        data-field="eventDate"
+                                        className={fieldClass('eventDate')}
                                         value={form.eventDate}
-                                        onChange={(e) => setForm({ ...form, eventDate: e.target.value })}
+                                        onChange={(e) => setField('eventDate', e.target.value)}
                                     />
+                                    {renderFieldError('eventDate')}
                                 </div>
                                 <div className="events-form-group">
                                     <label className="events-form-label">Event Time</label>
                                     <input
                                         type="time"
-                                        className="events-form-input"
+                                        data-field="eventTime"
+                                        className={fieldClass('eventTime')}
                                         value={form.eventTime}
-                                        onChange={(e) => setForm({ ...form, eventTime: e.target.value })}
+                                        onChange={(e) => setField('eventTime', e.target.value)}
                                     />
+                                    {renderFieldError('eventTime')}
                                 </div>
                             </div>
 
@@ -922,25 +1175,29 @@ export default function AdminEvents() {
                                     <label className="events-form-label">State Code (2 letters)</label>
                                     <input
                                         type="text"
-                                        className="events-form-input"
+                                        data-field="stateCode"
+                                        className={fieldClass('stateCode')}
                                         placeholder="e.g. CA"
                                         maxLength={2}
                                         value={form.stateCode}
-                                        onChange={(e) => setForm({ ...form, stateCode: e.target.value.toUpperCase() })}
+                                        onChange={(e) => setField('stateCode', e.target.value.toUpperCase())}
                                         disabled={builderMode === 'edit'}
                                     />
+                                    {renderFieldError('stateCode')}
                                 </div>
                                 <div className="events-form-group">
                                     <label className="events-form-label">FIPS Code (5 digits)</label>
                                     <input
                                         type="text"
-                                        className="events-form-input"
+                                        className={fieldClass('fipsCode')}
                                         placeholder="e.g. 06037"
                                         maxLength={5}
+                                        data-field="fipsCode"
                                         value={form.fipsCode}
-                                        onChange={(e) => setForm({ ...form, fipsCode: e.target.value.replace(/\D/g, '') })}
+                                        onChange={(e) => setField('fipsCode', e.target.value.replace(/\D/g, ''))}
                                         disabled={builderMode === 'edit'}
                                     />
+                                    {renderFieldError('fipsCode')}
                                 </div>
                             </div>
 
@@ -1017,13 +1274,46 @@ export default function AdminEvents() {
                                     Open events can be published even with zero users in range. Everyone already in the radius (paid + unpaid) is emailed and notified on publish; later registrants who fall inside the radius are invited automatically when their location is available, so they can still unlock and book a slot.
                                 </div>
                             ) : (
-                            <div className="events-members-picker">
+                            <div
+                                className={`events-members-picker${fieldErrors.members ? ' has-error' : ''}`}
+                                data-field="members"
+                                tabIndex={-1}
+                            >
                                 <div className="events-members-picker-header">
                                     <h3>Select &amp; Assign Group Members</h3>
                                     <span className="events-selected-count">
                                         {selectedMembers.size} Members Selected
                                     </span>
                                 </div>
+                                {renderFieldError('members')}
+
+                                <div className="events-subscription-filter" role="group" aria-label="Filter by subscription">
+                                    {SUBSCRIPTION_FILTERS.map((f) => (
+                                        <button
+                                            key={f.value}
+                                            type="button"
+                                            className={`events-filter-chip ${subscriptionFilter === f.value ? 'active' : ''}`}
+                                            onClick={() => setSubscriptionFilter(f.value)}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {Number(form.tokenCost) > 0 && (
+                                    <p className="events-members-note">
+                                        Accepting this invite costs {Number(form.tokenCost)} tokens. Members marked
+                                        &quot;Needs tokens&quot; must buy more tokens before they can accept.
+                                    </p>
+                                )}
+                                {editingEventStatus === 'published' && (
+                                    <p className="events-members-note">
+                                        Newly selected members get an invitation email when you save. Unselected members
+                                        are removed, emailed, and refunded any tokens they spent on this event.
+                                        {removedSinceOpen.length > 0 && (
+                                            <strong> {removedSinceOpen.length} member{removedSinceOpen.length > 1 ? 's' : ''} will be removed.</strong>
+                                        )}
+                                    </p>
+                                )}
 
                                 <div className="events-search-row">
                                     <div className="events-search-bar">
@@ -1124,7 +1414,7 @@ export default function AdminEvents() {
                                                     c.displayName?.[0]?.toUpperCase() || '?'
                                                 )}
                                             </div>
-                                            <div>
+                                            <div className="events-candidate-info">
                                                 <div className="events-candidate-name">
                                                     {c.displayName}
                                                     {c.verified && ' ✓'}
@@ -1132,7 +1422,28 @@ export default function AdminEvents() {
                                                 <div className="events-candidate-sub">
                                                     {[c.gender, c.occupation].filter(Boolean).join(' • ') || 'Profile incomplete'}
                                                 </div>
+                                                <div className="events-candidate-tags">
+                                                    <span className={`events-sub-tag ${c.subscribed ? 'subscribed' : 'unsubscribed'}`}>
+                                                        {c.subscribed ? 'Subscribed' : 'Unsubscribed'}
+                                                    </span>
+                                                    <span className="events-sub-tag tokens">{c.userTokens ?? 0} tokens</span>
+                                                    {Number(form.tokenCost) > (c.userTokens ?? 0) && (
+                                                        <span className="events-sub-tag low">Needs tokens</span>
+                                                    )}
+                                                </div>
                                             </div>
+                                            <button
+                                                type="button"
+                                                className="btn-member-action events-candidate-view"
+                                                onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    openProfile(c.userId)
+                                                }}
+                                                title="View full profile"
+                                                aria-label={`View ${c.displayName} profile`}
+                                            >
+                                                <Eye size={14} />
+                                            </button>
                                         </div>
                                     ))}
                                 </div>
@@ -1208,6 +1519,27 @@ export default function AdminEvents() {
                     )}
                 </div>
             </div>
+            <AdminUserProfileModal
+                open={!!profileView}
+                userId={profileView?.userId}
+                onClose={() => setProfileView(null)}
+                extra={profileView?.participant ? (
+                    <div className="aup-card">
+                        <label>This event</label>
+                        <p>
+                            <span className={`events-rsvp-badge ${profileView.participant.rsvpStatus}`}>
+                                {rsvpLabel(profileView.participant.rsvpStatus)}
+                            </span>
+                        </p>
+                        <small>
+                            {profileView.participant.bookingTokensSpent > 0
+                                ? `${profileView.participant.bookingTokensSpent} tokens spent on this event`
+                                : 'No tokens spent on this event'}
+                            {profileView.participant.participantCode ? ` • ${profileView.participant.participantCode}` : ''}
+                        </small>
+                    </div>
+                ) : null}
+            />
         <SiteFooter />
         </>
     )
