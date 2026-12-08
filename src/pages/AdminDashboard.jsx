@@ -46,6 +46,10 @@ export default function AdminDashboard() {
     const [scheduledCallbacks, setScheduledCallbacks] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
+    const [actionMessage, setActionMessage] = useState({ type: '', text: '' })
+    const [nudgeTarget, setNudgeTarget] = useState(null)
+    const [nudgeNote, setNudgeNote] = useState('')
+    const [nudgeSending, setNudgeSending] = useState(false)
     // null = API order; 'desc' = newest first; 'asc' = oldest first
     const [dateSort, setDateSort] = useState(null)
 
@@ -98,6 +102,45 @@ export default function AdminDashboard() {
         : dateSort === 'asc'
             ? 'Oldest first'
             : 'Click to sort'
+
+    const openNudge = (member) => {
+        setActionMessage({ type: '', text: '' })
+        setNudgeNote('')
+        setNudgeTarget(member)
+    }
+
+    const closeNudge = () => {
+        if (nudgeSending) return
+        setNudgeTarget(null)
+        setNudgeNote('')
+    }
+
+    const sendNudge = async () => {
+        if (!nudgeTarget?.id || nudgeSending) return
+        setNudgeSending(true)
+        setActionMessage({ type: '', text: '' })
+        try {
+            const note = nudgeNote.trim()
+            const res = await api.post(`/admin/users/${nudgeTarget.id}/nudge-profile`, {
+                message: note || null,
+            })
+            const fullName = [nudgeTarget.firstName, nudgeTarget.lastName].filter(Boolean).join(' ')
+            setActionMessage({
+                type: 'success',
+                text: res.data?.message
+                    || `Profile completion reminder sent${fullName ? ` to ${fullName}` : ''}.`,
+            })
+            setNudgeTarget(null)
+            setNudgeNote('')
+        } catch (e) {
+            setActionMessage({
+                type: 'error',
+                text: e.response?.data?.message || 'Failed to send profile completion reminder',
+            })
+        } finally {
+            setNudgeSending(false)
+        }
+    }
 
     const chartGrid = isDark ? '#1f293d' : '#e2e8f0'
     const chartTick = isDark ? '#94a3b8' : '#64748b'
@@ -288,19 +331,32 @@ export default function AdminDashboard() {
                     )}
 
                     <div className="dashboard-users-card">
-                        <h2>All Users ({users.length})</h2>
+                        <div className="dashboard-users-head">
+                            <h2>All Users ({users.length})</h2>
+                            <p className="dashboard-users-hint">
+                                Incomplete profiles show a Nudge action to email the member and ask them to finish registration.
+                            </p>
+                        </div>
+                        {actionMessage.text && (
+                            <div
+                                className={`alert ${actionMessage.type === 'error' ? 'alert-error' : 'alert-success'}`}
+                                role="status"
+                            >
+                                {actionMessage.text}
+                            </div>
+                        )}
                         <div className="dashboard-table-wrapper">
                             <table className="dashboard-table dashboard-users-table">
                                 <thead>
                                     <tr>
-                                        <th className="col-id">ID</th>
-                                        <th className="col-name">Name</th>
-                                        <th className="col-email">Email</th>
-                                        <th className="col-phone">Phone</th>
-                                        <th className="col-role">Role</th>
-                                        <th className="col-profile">Profile</th>
-                                        <th className="col-subscription">Subscription</th>
-                                        <th className="col-joined">
+                                        <th className="col-id" scope="col">User ID</th>
+                                        <th className="col-name" scope="col">Name</th>
+                                        <th className="col-email" scope="col">Email</th>
+                                        <th className="col-phone" scope="col">Phone</th>
+                                        <th className="col-role" scope="col">Role</th>
+                                        <th className="col-profile" scope="col">Profile</th>
+                                        <th className="col-subscription" scope="col">Subscription</th>
+                                        <th className="col-joined" scope="col">
                                             <button
                                                 type="button"
                                                 className={`dashboard-sort-btn${dateSort ? ' is-active' : ''}`}
@@ -314,14 +370,18 @@ export default function AdminDashboard() {
                                                 </span>
                                             </button>
                                         </th>
+                                        <th className="col-actions" scope="col">Contact</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {sortedUsers.map((u) => {
                                         const fullName = [u.firstName, u.lastName].filter(Boolean).join(' ')
+                                        const userIdLabel = u.id == null ? '—' : String(u.id)
                                         return (
-                                        <tr key={u.id}>
-                                            <td className="col-id">{u.id}</td>
+                                        <tr key={u.id ?? fullName}>
+                                            <td className="col-id" title={userIdLabel} data-testid="admin-user-id">
+                                                <span className="dashboard-user-id">{userIdLabel}</span>
+                                            </td>
                                             <td className="col-name" title={fullName}>{fullName}</td>
                                             <td className="col-email" title={u.email || ''}>{u.email}</td>
                                             <td className="col-phone" title={u.phoneNumber || ''}>{u.phoneNumber}</td>
@@ -341,6 +401,20 @@ export default function AdminDashboard() {
                                                 </span>
                                             </td>
                                             <td className="col-joined">{formatJoinedDate(u.createdAt)}</td>
+                                            <td className="col-actions">
+                                                {!u.profileCompleted && u.id != null ? (
+                                                    <button
+                                                        type="button"
+                                                        className="btn-dashboard-nudge"
+                                                        onClick={() => openNudge(u)}
+                                                        data-testid="admin-nudge-profile"
+                                                    >
+                                                        Nudge
+                                                    </button>
+                                                ) : (
+                                                    <span className="dashboard-action-empty">—</span>
+                                                )}
+                                            </td>
                                         </tr>
                                         )
                                     })}
@@ -350,6 +424,60 @@ export default function AdminDashboard() {
                     </div>
                 </div>
             </div>
+
+            {nudgeTarget && (
+                <div className="modal-overlay" role="presentation" onClick={closeNudge}>
+                    <div
+                        className="modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="profile-nudge-title"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: 480 }}
+                    >
+                        <h2 id="profile-nudge-title" style={{ fontSize: 18, margin: '0 0 8px' }}>
+                            Nudge incomplete profile
+                        </h2>
+                        <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 14 }}>
+                            Send an email asking{' '}
+                            <strong>
+                                {[nudgeTarget.firstName, nudgeTarget.lastName].filter(Boolean).join(' ') || 'this member'}
+                            </strong>
+                            {nudgeTarget.email ? ` (${nudgeTarget.email})` : ''} to finish registration.
+                        </p>
+                        <div className="form-group">
+                            <label htmlFor="profile-nudge-note">
+                                Optional note <span style={{ fontWeight: 400, color: '#94a3b8' }}>(shown in the email)</span>
+                            </label>
+                            <textarea
+                                id="profile-nudge-note"
+                                value={nudgeNote}
+                                onChange={(e) => setNudgeNote(e.target.value.slice(0, 1000))}
+                                rows={4}
+                                maxLength={1000}
+                                placeholder="Example: You’re almost done — complete your profile so we can match you with events near you."
+                                disabled={nudgeSending}
+                                style={{ width: '100%', resize: 'vertical' }}
+                            />
+                        </div>
+                        <div className="modal-actions">
+                            <button type="button" className="btn btn-secondary" onClick={closeNudge} disabled={nudgeSending}>
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-dashboard-action"
+                                onClick={sendNudge}
+                                disabled={nudgeSending}
+                                data-testid="admin-nudge-send"
+                            >
+                                {nudgeSending ? 'Sending…' : 'Send nudge email'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
         <SiteFooter />
         </>
     )

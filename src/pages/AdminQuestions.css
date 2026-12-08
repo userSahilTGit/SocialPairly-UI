@@ -71,6 +71,13 @@
     color: #334155;
 }
 
+.questions-type-hint {
+    margin: 0;
+    font-size: 12px;
+    color: #64748b;
+    line-height: 1.4;
+}
+
 .questions-form-group input,
 .questions-form-group select,
 .questions-form-group textarea {

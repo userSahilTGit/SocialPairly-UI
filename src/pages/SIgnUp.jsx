@@ -10,6 +10,7 @@ import api from '../api/axios'
 import AuthHeroPanel from '../components/AuthHeroPanel'
 import AuthPageLayout from '../components/AuthPageLayout'
 import PhoneCountryCodeSelect from '../components/PhoneCountryCodeSelect'
+import { RequiredLabel } from '../components/RequiredMarker'
 import {
   firebasePhoneErrorMessage,
   getInvisibleRecaptcha,
@@ -410,8 +411,11 @@ export default function SignUp() {
 
           {step === 1 && (
             <form onSubmit={handleCreateAccount} noValidate>
+              <p className="ob-required-legend" style={{ marginBottom: '0.75rem' }}>
+                Fields marked with <span className="ob-required-marker" aria-hidden="true">*</span> are required.
+              </p>
               <div className="form-group">
-                <label htmlFor="signup-full-name">Full name</label>
+                <label htmlFor="signup-full-name"><RequiredLabel required>Full name</RequiredLabel></label>
                 <input
                   id="signup-full-name"
                   className="auth-input"
@@ -434,7 +438,7 @@ export default function SignUp() {
                 )}
               </div>
               <div className="form-group">
-                <label htmlFor="signup-email">Email address</label>
+                <label htmlFor="signup-email"><RequiredLabel required>Email address</RequiredLabel></label>
                 <input
                   id="signup-email"
                   className="auth-input"
@@ -458,7 +462,7 @@ export default function SignUp() {
                 )}
               </div>
               <div className="form-group">
-                <label htmlFor="signup-phone">Mobile number</label>
+                <label htmlFor="signup-phone"><RequiredLabel required>Mobile number</RequiredLabel></label>
                 <div className="phone-field">
                   <PhoneCountryCodeSelect
                     value={countryCode}
@@ -515,7 +519,7 @@ export default function SignUp() {
                 </p>
               </div>
               <div className="form-group">
-                <label>Create password</label>
+                <label><RequiredLabel required>Create password</RequiredLabel></label>
                 <div className="password-field">
                   <input className="auth-input"
                     type={showPassword ? 'text' : 'password'}
@@ -537,7 +541,7 @@ export default function SignUp() {
                 </div>
               </div>
               <div className="form-group">
-                <label>Confirm password</label>
+                <label><RequiredLabel required>Confirm password</RequiredLabel></label>
                 <div className="password-field">
                   <input className="auth-input"
                     type={showConfirmPassword ? 'text' : 'password'}
@@ -563,6 +567,7 @@ export default function SignUp() {
                 <label className="checkbox">
                   <input type="checkbox" name="is18OrOlder" checked={form.is18OrOlder} onChange={handleChange} />
                   I confirm that I am 18 years of age or older
+                  <RequiredLabel required />
                 </label>
                 <label className="checkbox">
                   <input
@@ -572,6 +577,7 @@ export default function SignUp() {
                     onChange={handleTermsPrivacyIdentityChange}
                   />
                   I agree to the Terms of Service, Privacy Policy, and identity verification
+                  <RequiredLabel required />
                 </label>
                 <label className="checkbox">
                   <input type="checkbox" name="marketingConsent" checked={form.marketingConsent} onChange={handleChange} />
@@ -604,7 +610,7 @@ export default function SignUp() {
                 </p>
               )}
               <div className="form-group">
-                <label>Email verification code</label>
+                <label><RequiredLabel required>Email verification code</RequiredLabel></label>
                 <input className="auth-input"
                   type="text"
                   value={emailOtp}

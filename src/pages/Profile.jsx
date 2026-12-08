@@ -5,12 +5,15 @@ import MediaModal from '../components/MediaModal'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import { getMediaUrl, isLegacyDiskPhoto, createBlobUrl, revokeBlobUrl } from '../utils/mediaUrl'
+import { uploadMediaFile } from '../utils/mediaUpload'
 import { profileScoreHint, profileScoreTone } from '../utils/profileScore'
 import { readCompletionPercentage } from '../utils/profileCompletion'
 import PhoneVerifyPanel from '../components/PhoneVerifyPanel'
 import SiteFooter from '../components/SiteFooter'
+import IcebreakerAnswerInput from '../components/IcebreakerAnswerInput'
+import { normalizeAnswerForType, validateAnswerForType } from '../utils/questionAnswers'
 import {
-  Camera, CheckCircle2, Eye, Edit3, Images, User, Briefcase, GraduationCap,
+  Camera, CheckCircle2, ChevronRight, Eye, Edit3, Images, User, Briefcase, GraduationCap,
   MessageSquareQuote, Sliders, Heart, Users, MapPin, PhoneCall, Play,
   Plus, UploadCloud, Video, X, LayoutDashboard, UserCheck, Sparkles, Shield,
 } from 'lucide-react'
@@ -88,7 +91,7 @@ export default function Profile() {
     try {
       const [profileRes, questionsRes, identityRes, completionRes] = await Promise.all([
         api.get('/profile'),
-        api.get('/questions'),
+        api.get('/questions').catch(() => ({ data: [] })),
         api.get('/onboarding/identity').catch(() => ({ data: null })),
         api.get('/profile/completion').catch(() => ({ data: null })),
       ])
@@ -166,12 +169,8 @@ export default function Profile() {
       return preview
     })
     setPhotoBroken(false)
-    const data = new FormData()
-    data.append('file', file)
     try {
-      await api.post('/profile/photo', data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
+      await uploadMediaFile('/profile/photo', file)
       setMessage('Photo updated')
       await Promise.all([refreshUser(), fetchUserMedia()])
     } catch (err) {
@@ -191,10 +190,19 @@ export default function Profile() {
       setError('No icebreaker prompts are available yet. Please try again later.')
       return
     }
+
+    for (const q of questions) {
+      const err = validateAnswerForType(q.type, draftAnswers[q.id], { required: !!q.required })
+      if (err) {
+        setError(`${q.questionText}: ${err}`)
+        return
+      }
+    }
+
     const payload = questions
       .map((q) => ({
         questionId: q.id,
-        answerValue: String(draftAnswers[q.id] || '').trim(),
+        answerValue: normalizeAnswerForType(q.type, draftAnswers[q.id]),
       }))
       .filter((row) => row.answerValue)
 
@@ -375,6 +383,12 @@ export default function Profile() {
                 </div>
                 <p className="sp-profile-meta">
                   <span>{user?.email}</span>
+                  {user?.id != null && (
+                    <>
+                      <span>•</span>
+                      <span data-testid="profile-user-id">User ID: {user.id}</span>
+                    </>
+                  )}
                   {identity?.pronouns && (
                     <>
                       <span>•</span>
@@ -597,6 +611,7 @@ export default function Profile() {
                   </div>
                 )}
               </section>
+
             </div>
 
             <aside className="sp-profile-side-col">
@@ -726,6 +741,21 @@ export default function Profile() {
             </section>
           </div>
         )}
+
+        <section className="sp-profile-next-step" aria-label="Next step">
+          <div>
+            <h2>Next step</h2>
+            <p>Choose a plan to unlock matching and premium features.</p>
+          </div>
+          <button
+            type="button"
+            className="sp-btn-brand"
+            onClick={() => navigate('/subscriptions')}
+          >
+            <span>Go to Subscription</span>
+            <ChevronRight className="w-4 h-4" aria-hidden />
+          </button>
+        </section>
       </main>
 
       {/* Match preview modal */}
@@ -766,7 +796,7 @@ export default function Profile() {
             <div className="sp-prompt-editor-head">
               <div>
                 <h3>Icebreaker Prompts</h3>
-                <p>Share short answers that help others start a natural conversation with you.</p>
+                <p>Share short answers that help others start a natural conversation with you. Answer fields follow each question type (text, number, date, or choices).</p>
               </div>
               <button
                 type="button"
@@ -784,26 +814,16 @@ export default function Profile() {
               ) : (
                 questions.map((q) => (
                   <label key={q.id} className="sp-prompt-field">
-                    <span>{q.questionText}</span>
-                    {(q.type === 'SINGLE_CHOICE' || q.type === 'MULTI_CHOICE') && Array.isArray(q.options) && q.options.length > 0 ? (
-                      <select
-                        value={draftAnswers[q.id] || ''}
-                        onChange={(e) => setDraftAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                      >
-                        <option value="">Select an answer</option>
-                        {q.options.map((opt) => (
-                          <option key={opt} value={opt}>{opt}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <textarea
-                        rows={3}
-                        maxLength={280}
-                        value={draftAnswers[q.id] || ''}
-                        onChange={(e) => setDraftAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                        placeholder="Write a short answer"
-                      />
-                    )}
+                    <span>
+                      {q.questionText}
+                      {q.required ? ' *' : ''}
+                      <em className="sp-prompt-type">{String(q.type || 'TEXT')}</em>
+                    </span>
+                    <IcebreakerAnswerInput
+                      question={q}
+                      value={draftAnswers[q.id] || ''}
+                      onChange={(next) => setDraftAnswers((prev) => ({ ...prev, [q.id]: next }))}
+                    />
                   </label>
                 ))
               )}
@@ -829,6 +849,7 @@ export default function Profile() {
           </div>
         </div>
       )}
+
       <SiteFooter />
     </>
   )

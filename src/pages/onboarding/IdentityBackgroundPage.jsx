@@ -12,6 +12,7 @@ import { hasUsablePhoneNumber } from '../../utils/verification'
 import OnboardingShell from '../../components/onboarding/OnboardingShell'
 import AccordionSection from '../../components/onboarding/AccordionSection'
 import PreferredFutureLocations from '../../components/onboarding/PreferredFutureLocations'
+import { RequiredLabel } from '../../components/RequiredMarker'
 import {
   BEST_TIMES,
   CONTACT_METHODS,
@@ -23,12 +24,18 @@ import {
   MAX_EVENT_TRAVEL_RADIUS_MILES,
   MAX_CHILDREN_COUNT,
   MAX_PETS_COUNT,
+  MAX_LANGUAGES,
+  dobInputBounds,
+  DUPLICATE_LANGUAGE_ERROR,
   formatChildAgeRangeLabel,
   GENDER_OPTIONS,
   GENDER_VISIBILITY,
   NAME_PREFIXES,
   NAME_SUFFIXES,
   PRONOUN_OPTIONS,
+  PRONOUN_SELF_DESCRIBE,
+  PRONOUN_CUSTOM_MAX,
+  isPronounSelfDescribe,
   buildIdentityPayload,
   parseContactPhoneInput,
   calcAge,
@@ -48,6 +55,8 @@ import {
   mapIdentityResponseToForm,
   residenceDurationLabel,
   validateIdentityForm,
+  CO_PARENTING_HAS_CHILDREN_ERROR,
+  CO_PARENTING_FIELD_ERROR,
   formatZipInput,
   postalPlaceholder,
   postalMaxLength,
@@ -68,6 +77,11 @@ import {
   markIdentityStart,
   readServerDuration,
 } from '../../utils/identityPerf'
+import {
+  sectionsForErrors,
+  preferredFocusField,
+  findFieldForErrorKey,
+} from '../../utils/identityErrorFocus'
 
 const MONTHS = [
   { value: '', label: 'Month' },
@@ -96,48 +110,8 @@ const EDUCATION_DATE_FIELDS = ['startMonth', 'startYear', 'graduationMonth', 'gr
 /** Messages produced by educationDateErrors (not the per-field 1970–current range checks). */
 const EDUCATION_DATE_RULE_PATTERN = /cannot be (later than|before|in the future)/
 
-const SECTION_FOR_ERROR = {
-  firstName: 'legal',
-  lastName: 'legal',
-  middleName: 'legal',
-  preferredName: 'preferred',
-  dateOfBirth: 'dob',
-  secondaryEmail: 'contact',
-  primaryPhone: 'contact',
-  secondaryPhone: 'contact',
-  homePhone: 'contact',
-  'currentResidence.line1': 'address',
-  'currentResidence.city': 'address',
-  'currentResidence.stateRegion': 'address',
-  'currentResidence.postalCode': 'address',
-  'currentResidence.countryCode': 'address',
-  'currentResidence.preferredFutureLocations': 'address',
-  'relationship.maritalStatus': 'relationship',
-  'nationality.additionalNationalities': 'nationality',
-  ssn: 'verification',
-}
-
 function enumOptions(list) {
   return (list || []).map((value) => ({ value, label: humanizeEnum(value) }))
-}
-
-function openSectionForErrors(errors) {
-  const keys = Object.keys(errors)
-  for (const key of keys) {
-    if (SECTION_FOR_ERROR[key]) return SECTION_FOR_ERROR[key]
-    if (key.startsWith('currentResidence')) return 'address'
-    if (key.startsWith('previousAddresses')) return 'previousAddresses'
-    if (key.startsWith('nationality')) return 'nationality'
-    if (key.startsWith('relationship')) return 'relationship'
-    if (key.startsWith('educations')) return 'education'
-    if (key.startsWith('family')) return 'family'
-    if (key.startsWith('career')) return 'career'
-    if (key.startsWith('financial')) return 'financial'
-    if (key.startsWith('safety')) return 'safety'
-    if (key.startsWith('civil')) return 'civil'
-    if (key === 'ssn' || key.startsWith('verification')) return 'verification'
-  }
-  return 'legal'
 }
 
 export default function IdentityBackgroundPage() {
@@ -186,9 +160,14 @@ export default function IdentityBackgroundPage() {
   const [showPreview, setShowPreview] = useState(false)
   const [additionalNationalitiesText, setAdditionalNationalitiesText] = useState('')
   const formErrorRef = useRef(null)
+  /** Error key to focus after accordion sections that contain it have mounted. */
+  const pendingFocusKeyRef = useRef(null)
   const workspaceTopRef = useRef(null)
+  const formRef = useRef(form)
+  formRef.current = form
 
   const age = useMemo(() => calcAge(form.dateOfBirth), [form.dateOfBirth])
+  const dobBounds = useMemo(() => dobInputBounds(), [])
   const durationLabel = useMemo(
     () => residenceDurationLabel(form.currentResidence.moveInMonth, form.currentResidence.moveInYear),
     [form.currentResidence.moveInMonth, form.currentResidence.moveInYear],
@@ -282,7 +261,17 @@ export default function IdentityBackgroundPage() {
 
   const onChange = (e) => {
     const { name, value, type, checked } = e.target
-    setForm((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }))
+    setForm((prev) => {
+      if (name === 'pronouns') {
+        return {
+          ...prev,
+          pronouns: value,
+          // Leaving Self-describe clears the free-text box so a preset is not mixed with stale custom text.
+          _pronounsCustom: isPronounSelfDescribe(value) ? prev._pronounsCustom : '',
+        }
+      }
+      return { ...prev, [name]: type === 'checkbox' ? checked : value }
+    })
   }
 
   const patchSection = (section, patch) => {
@@ -323,11 +312,47 @@ export default function IdentityBackgroundPage() {
       }))
       setFieldError('family.hasChildren', null)
       setFieldError('relationship.coParenting', null)
+      setFieldError('family.childrenCount', null)
+      // Keep Family open so the auto-synced Has children value is visible (avoids “cached” confusion).
+      setOpenSections((prev) => new Set([...prev, 'relationship', 'family']))
       return
     }
+    // Prefer the value being typed; otherwise read the latest form snapshot (avoids stale closures).
+    const latest = formRef.current
+    const coParentingNow = section === 'relationship' && name === 'coParenting'
+      ? next
+      : latest.relationship?.coParenting
+    const hasChildrenNow = section === 'family' && name === 'hasChildren'
+      ? next
+      : latest.family?.hasChildren
     patchSection(section, { [name]: next })
     if (section === 'nationality' || section === 'immigration') {
       NAT_IMM_CHECK_KEYS.forEach((key) => setFieldError(key, null))
+    }
+    // Live co-parenting ↔ Has children consistency so Save is not the first time the conflict appears.
+    if (section === 'family' && name === 'hasChildren') {
+      const coYes = String(coParentingNow || '').toUpperCase() === 'YES'
+      const hasYes = String(next || '').toUpperCase() === 'YES'
+      if (coYes && !hasYes) {
+        setFieldError('family.hasChildren', CO_PARENTING_HAS_CHILDREN_ERROR)
+        setFieldError('relationship.coParenting', CO_PARENTING_FIELD_ERROR)
+        setOpenSections((prev) => new Set([...prev, 'relationship', 'family']))
+      } else {
+        setFieldError('family.hasChildren', null)
+        setFieldError('relationship.coParenting', null)
+      }
+    }
+    if (section === 'relationship' && name === 'coParenting') {
+      const coYes = String(next || '').toUpperCase() === 'YES'
+      const hasYes = String(hasChildrenNow || '').toUpperCase() === 'YES'
+      if (coYes && !hasYes) {
+        setFieldError('family.hasChildren', CO_PARENTING_HAS_CHILDREN_ERROR)
+        setFieldError('relationship.coParenting', CO_PARENTING_FIELD_ERROR)
+        setOpenSections((prev) => new Set([...prev, 'relationship', 'family']))
+      } else if (!coYes) {
+        setFieldError('family.hasChildren', null)
+        setFieldError('relationship.coParenting', null)
+      }
     }
   }
 
@@ -452,6 +477,16 @@ export default function IdentityBackgroundPage() {
   }
 
   const updateLanguage = (index, field, value) => {
+    if (field === 'languageCode') {
+      const code = String(value || '').trim().toLowerCase()
+      const dup = code && (form.nationality.languages || []).some(
+        (row, i) => i !== index && String(row.languageCode || '').trim().toLowerCase() === code,
+      )
+      setFieldError(
+        `nationality.languages.${index}.languageCode`,
+        dup ? DUPLICATE_LANGUAGE_ERROR : null,
+      )
+    }
     setForm((prev) => {
       const rows = [...(prev.nationality.languages || [])]
       rows[index] = { ...rows[index], [field]: value }
@@ -465,27 +500,41 @@ export default function IdentityBackgroundPage() {
   const fieldClass = (name) => (fieldErrors[name] ? 'ob-field has-error' : 'ob-field')
 
   const focusFirstError = (errors) => {
-    const firstKey = Object.keys(errors || {})[0]
-    if (!firstKey) {
+    const focusKey = preferredFocusField(errors)
+    if (!focusKey) {
       formErrorRef.current?.focus?.()
       return
     }
-    const sectionId = openSectionForErrors(errors)
-    setOpenSections(new Set([sectionId]))
-    window.setTimeout(() => {
-      const safe = firstKey.replace(/\./g, '-')
-      const byDescribed = document.getElementById(`${safe}-error`)
-      const field = byDescribed?.closest('.ob-field')?.querySelector('input, select, textarea, button')
-        || document.querySelector(`[name="${firstKey}"]`)
-        || document.querySelector(`[name="${firstKey.split('.').pop()}"]`)
+    pendingFocusKeyRef.current = focusKey
+    setOpenSections(sectionsForErrors(errors))
+  }
+
+  // Accordion bodies unmount when closed — wait until the target section is open, then focus/scroll.
+  useEffect(() => {
+    const focusKey = pendingFocusKeyRef.current
+    if (!focusKey || Object.keys(fieldErrors).length === 0) return undefined
+
+    let attempts = 0
+    let timer = 0
+    const tryFocus = () => {
+      attempts += 1
+      const field = findFieldForErrorKey(focusKey)
       if (field && typeof field.focus === 'function') {
-        field.focus({ preventScroll: false })
+        pendingFocusKeyRef.current = null
+        field.focus({ preventScroll: true })
         field.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        return
+      }
+      if (attempts < 12) {
+        timer = window.setTimeout(tryFocus, 50)
       } else {
+        pendingFocusKeyRef.current = null
         formErrorRef.current?.focus?.()
       }
-    }, 80)
-  }
+    }
+    timer = window.setTimeout(tryFocus, 30)
+    return () => window.clearTimeout(timer)
+  }, [openSections, fieldErrors])
 
   const inputA11y = (name, { required = false } = {}) => ({
     'aria-invalid': fieldErrors[name] ? true : undefined,
@@ -534,7 +583,7 @@ export default function IdentityBackgroundPage() {
 
   const CountrySelect = ({ name, value, onChange: onSel, required = false, errorKey }) => (
     <label className={fieldClass(errorKey || name)}>
-      <span>{required ? 'Country *' : 'Country'}</span>
+      <span><RequiredLabel required={required}>Country</RequiredLabel></span>
       <select
         name={name}
         value={value}
@@ -560,12 +609,16 @@ export default function IdentityBackgroundPage() {
     required = false,
     errorKey,
   }) => (
-    <label className={fieldClass(errorKey || (section ? `${section}.${name}` : name))}>
-      <span>{required ? `${label} *` : label}</span>
+    <label
+      className={fieldClass(errorKey || (section ? `${section}.${name}` : name))}
+      data-error-key={errorKey || (section ? `${section}.${name}` : name)}
+    >
+      <span><RequiredLabel required={required}>{label}</RequiredLabel></span>
       <select
         name={name}
         value={value}
         onChange={onSel}
+        data-error-key={errorKey || (section ? `${section}.${name}` : name)}
         {...inputA11y(errorKey || (section ? `${section}.${name}` : name), { required })}
       >
         <option value="">Select</option>
@@ -584,10 +637,14 @@ export default function IdentityBackgroundPage() {
       : field === 'secondaryPhone'
         ? '_secondaryPhoneDialCode'
         : '_homePhoneDialCode'
+    const usOnly = field === 'primaryPhone' || field === 'secondaryPhone'
     setForm((prev) => ({
       ...prev,
       [field]: parsed.value,
-      ...(parsed.dialCode ? { [dialKey]: parsed.dialCode } : {}),
+      // Primary/secondary are US-only: typing plain digits means +1; a pasted +CC stays so validation can reject it.
+      ...(parsed.dialCode
+        ? { [dialKey]: parsed.dialCode }
+        : usOnly ? { [dialKey]: '+1' } : {}),
     }))
   }
 
@@ -614,6 +671,7 @@ export default function IdentityBackgroundPage() {
     const additionalNationalities = syncAdditionalNationalities(additionalNationalitiesText)
     const formForSubmit = {
       ...form,
+      _primaryPhoneLocked: primaryPhoneLocked,
       nationality: {
         ...form.nationality,
         additionalNationalities,
@@ -627,7 +685,6 @@ export default function IdentityBackgroundPage() {
     setFieldErrors(errors)
     if (Object.keys(errors).length) {
       setFormError('Please fix the highlighted fields before continuing.')
-      setOpenSections(new Set([openSectionForErrors(errors)]))
       focusFirstError(errors)
       return
     }
@@ -902,7 +959,7 @@ export default function IdentityBackgroundPage() {
             </select>
           </label>
           <label className={fieldClass('firstName')}>
-            <span>First name <span className="ob-required-marker" aria-hidden="true">*</span><span className="sr-only">(required)</span></span>
+            <span><RequiredLabel required>First name</RequiredLabel></span>
             <input name="firstName" value={form.firstName} onChange={onChange} autoComplete="given-name" readOnly={nameLock.used} aria-readonly={nameLock.used} className={nameLock.used ? 'ob-input-locked' : undefined} {...inputA11y('firstName', { required: true })} />
             <FieldError name="firstName" />
           </label>
@@ -912,7 +969,7 @@ export default function IdentityBackgroundPage() {
             <FieldError name="middleName" />
           </label>
           <label className={fieldClass('lastName')}>
-            <span>Last name <span className="ob-required-marker" aria-hidden="true">*</span><span className="sr-only">(required)</span></span>
+            <span><RequiredLabel required>Last name</RequiredLabel></span>
             <input name="lastName" value={form.lastName} onChange={onChange} autoComplete="family-name" readOnly={nameLock.used} aria-readonly={nameLock.used} className={nameLock.used ? 'ob-input-locked' : undefined} {...inputA11y('lastName', { required: true })} />
             <FieldError name="lastName" />
           </label>
@@ -987,8 +1044,16 @@ export default function IdentityBackgroundPage() {
         hidden={!sectionVisible('dob', ['date of birth', 'age', 'birthday'])}
       >        <div className="ob-grid">
           <label className={fieldClass('dateOfBirth')}>
-            <span>Date of birth <span className="ob-required-marker" aria-hidden="true">*</span><span className="sr-only">(required)</span></span>
-            <input type="date" name="dateOfBirth" value={form.dateOfBirth} onChange={onChange} {...inputA11y('dateOfBirth', { required: true })} />
+            <span><RequiredLabel required>Date of birth</RequiredLabel></span>
+            <input
+              type="date"
+              name="dateOfBirth"
+              value={form.dateOfBirth}
+              min={dobBounds.min}
+              max={dobBounds.max}
+              onChange={onChange}
+              {...inputA11y('dateOfBirth', { required: true })}
+            />
             <FieldError name="dateOfBirth" />
           </label>
           <div className="ob-age-preview">
@@ -1005,19 +1070,48 @@ export default function IdentityBackgroundPage() {
         icon={Users}
         iconTone="blue"
         subtitle="How you identify and prefer to be addressed."
-        summary={[form.pronouns, form.gender].filter(Boolean).join(' • ') || '—'}
+        summary={[
+          isPronounSelfDescribe(form.pronouns) ? (form._pronounsCustom || PRONOUN_SELF_DESCRIBE) : form.pronouns,
+          form.gender,
+        ].filter(Boolean).join(' • ') || '—'}
         open={isOpen('gender')}
         onToggle={toggleSection}
-        hidden={!sectionVisible('gender', ['pronouns', 'gender identity'])}
+        hidden={!sectionVisible('gender', ['pronouns', 'gender identity', 'self-describe'])}
       >        <div className="ob-grid">
-          <label className="ob-field">
+          <label className={fieldClass('pronouns')}>
             <span>Pronouns</span>
-            <select name="pronouns" value={form.pronouns} onChange={onChange}>
+            <select
+              name="pronouns"
+              value={form.pronouns}
+              onChange={onChange}
+              aria-describedby={isPronounSelfDescribe(form.pronouns) ? 'pronouns-custom-hint' : undefined}
+            >
               {PRONOUN_OPTIONS.map((p) => (
                 <option key={p || 'none'} value={p}>{p || 'Select'}</option>
               ))}
             </select>
+            <FieldError name="pronouns" />
           </label>
+          {isPronounSelfDescribe(form.pronouns) && (
+            <label className={fieldClass('_pronounsCustom')}>
+              <span><RequiredLabel required>Describe your pronouns</RequiredLabel></span>
+              <input
+                name="_pronounsCustom"
+                value={form._pronounsCustom}
+                onChange={onChange}
+                maxLength={PRONOUN_CUSTOM_MAX}
+                placeholder="e.g. Xe/Xem, Ze/Hir"
+                autoComplete="off"
+                aria-required="true"
+                aria-describedby="pronouns-custom-hint"
+                {...inputA11y('_pronounsCustom', { required: true })}
+              />
+              <small id="pronouns-custom-hint" className="ob-hint">
+                Required when Self-describe is selected (max {PRONOUN_CUSTOM_MAX} characters).
+              </small>
+              <FieldError name="_pronounsCustom" />
+            </label>
+          )}
           <label className="ob-field">
             <span>Gender identity</span>
             <select name="gender" value={form.gender} onChange={onChange}>
@@ -1077,7 +1171,7 @@ export default function IdentityBackgroundPage() {
                 onChange={onPhoneChange('primaryPhone')}
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="10-digit phone number"
+                placeholder="US number (+1), 10 digits"
                 readOnly={primaryPhoneLocked}
                 aria-readonly={primaryPhoneLocked}
                 className={primaryPhoneLocked ? 'ob-input-locked' : undefined}
@@ -1104,7 +1198,7 @@ export default function IdentityBackgroundPage() {
                 onChange={onPhoneChange('secondaryPhone')}
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="10-digit phone number"
+                placeholder="US number (+1), 10 digits"
                 {...inputA11y('secondaryPhone')}
               />
               <div className="ob-contact-meta ob-contact-meta--tall">
@@ -1163,13 +1257,13 @@ export default function IdentityBackgroundPage() {
       >        <p className="ob-hint">Your exact address is never shown publicly—only city and country may appear.</p>
         <div className="ob-grid">
           <label className={fieldClass('currentResidence.line1')}>
-            <span>Address line 1 *</span>
+            <span><RequiredLabel required>Address line 1</RequiredLabel></span>
             <input
               name="line1"
               value={form.currentResidence.line1}
               onChange={onSectionChange('currentResidence')}
               autoComplete="address-line1"
-              {...inputA11y('currentResidence.line1')}
+              {...inputA11y('currentResidence.line1', { required: true })}
             />
             <FieldError name="currentResidence.line1" />
           </label>
@@ -1182,17 +1276,17 @@ export default function IdentityBackgroundPage() {
             <input name="unit" value={form.currentResidence.unit} onChange={onSectionChange('currentResidence')} />
           </label>
           <label className={fieldClass('currentResidence.city')}>
-            <span>City *</span>
-            <input name="city" value={form.currentResidence.city} onChange={onSectionChange('currentResidence')} autoComplete="address-level2" {...inputA11y('currentResidence.city')} />
+            <span><RequiredLabel required>City</RequiredLabel></span>
+            <input name="city" value={form.currentResidence.city} onChange={onSectionChange('currentResidence')} autoComplete="address-level2" {...inputA11y('currentResidence.city', { required: true })} />
             <FieldError name="currentResidence.city" />
           </label>
           <label className={fieldClass('currentResidence.stateRegion')}>
-            <span>State / region *</span>
-            <input name="stateRegion" value={form.currentResidence.stateRegion} onChange={onSectionChange('currentResidence')} autoComplete="address-level1" {...inputA11y('currentResidence.stateRegion')} />
+            <span><RequiredLabel required>State / region</RequiredLabel></span>
+            <input name="stateRegion" value={form.currentResidence.stateRegion} onChange={onSectionChange('currentResidence')} autoComplete="address-level1" {...inputA11y('currentResidence.stateRegion', { required: true })} />
             <FieldError name="currentResidence.stateRegion" />
           </label>
           <label className={fieldClass('currentResidence.postalCode')}>
-            <span>Zip code <span className="ob-required-marker" aria-hidden="true">*</span><span className="sr-only">(required)</span></span>
+            <span><RequiredLabel required>Zip code</RequiredLabel></span>
             <input
               name="postalCode"
               value={form.currentResidence.postalCode}
@@ -1525,24 +1619,45 @@ export default function IdentityBackgroundPage() {
             autoComplete="off"
           />
           <p id="nationality-additional-hint" className="ob-hint">
-            Enter country names separated by commas, e.g. Canada, Germany. Unrecognized entries must be fixed before saving.
+            Enter country names separated by commas (multi-word names are fine), e.g. United States, United Kingdom, Canada.
+            ISO codes and common aliases (USA, UK) also work. Unrecognized entries must be fixed before saving.
           </p>
           <FieldError name="nationality.additionalNationalities" />
         </div>
         <ConsistencyNotes keys={['nationality.countryOfCitizenship']} />
         <div style={{ marginTop: 14 }}>
           <span className="ob-hint">Languages</span>
-          {(form.nationality.languages || []).map((lang, idx) => (
+          <p className="ob-hint">You can add up to {MAX_LANGUAGES} languages. Each language once.</p>
+          <FieldError name="nationality.languages" />
+          {(form.nationality.languages || []).map((lang, idx) => {
+            const takenCodes = new Set(
+              (form.nationality.languages || [])
+                .map((row, i) => (i === idx ? '' : String(row.languageCode || '').trim().toLowerCase()))
+                .filter(Boolean),
+            )
+            const currentCode = String(lang.languageCode || '').trim().toLowerCase()
+            return (
             <div key={idx} className="ob-repeat-card">
               <div className="ob-grid">
-                <label className="ob-field">
+                <label className={fieldClass(`nationality.languages.${idx}.languageCode`)}>
                   <span>Language</span>
-                  <select value={lang.languageCode} onChange={(e) => updateLanguage(idx, 'languageCode', e.target.value)}>
+                  <select
+                    value={lang.languageCode}
+                    onChange={(e) => updateLanguage(idx, 'languageCode', e.target.value)}
+                    data-error-key={`nationality.languages.${idx}.languageCode`}
+                    {...inputA11y(`nationality.languages.${idx}.languageCode`)}
+                  >
                     <option value="">Select</option>
-                    {(refData?.languages || []).map((l) => (
-                      <option key={l.code} value={l.code}>{l.name}</option>
-                    ))}
+                    {(refData?.languages || [])
+                      .filter((l) => {
+                        const code = String(l.code || '').trim().toLowerCase()
+                        return !takenCodes.has(code) || code === currentCode
+                      })
+                      .map((l) => (
+                        <option key={l.code} value={l.code}>{l.name}</option>
+                      ))}
                   </select>
+                  <FieldError name={`nationality.languages.${idx}.languageCode`} />
                 </label>
                 <label className="ob-field">
                   <span>Proficiency</span>
@@ -1564,33 +1679,45 @@ export default function IdentityBackgroundPage() {
                 <button
                   type="button"
                   className="btn ob-secondary"
-                  onClick={() => setForm((prev) => ({
-                    ...prev,
-                    nationality: {
-                      ...prev.nationality,
-                      languages: prev.nationality.languages.filter((_, i) => i !== idx),
-                    },
-                  }))}
+                  onClick={() => {
+                    setFieldError(`nationality.languages.${idx}.languageCode`, null)
+                    setFieldError('nationality.languages', null)
+                    setForm((prev) => ({
+                      ...prev,
+                      nationality: {
+                        ...prev.nationality,
+                        languages: prev.nationality.languages.filter((_, i) => i !== idx),
+                      },
+                    }))
+                  }}
                 >
                   Remove
                 </button>
               </div>
             </div>
-          ))}
+            )
+          })}
           <div className="ob-row-actions">
             <button
               type="button"
               className="btn ob-secondary"
-              onClick={() => setForm((prev) => ({
-                ...prev,
-                nationality: {
-                  ...prev.nationality,
-                  languages: [...(prev.nationality.languages || []), { ...EMPTY_LANGUAGE }],
-                },
-              }))}
+              disabled={(form.nationality.languages || []).length >= MAX_LANGUAGES}
+              onClick={() => setForm((prev) => {
+                if ((prev.nationality.languages || []).length >= MAX_LANGUAGES) return prev
+                return {
+                  ...prev,
+                  nationality: {
+                    ...prev.nationality,
+                    languages: [...(prev.nationality.languages || []), { ...EMPTY_LANGUAGE }],
+                  },
+                }
+              })}
             >
               Add language
             </button>
+            <span className="ob-hint">
+              {(form.nationality.languages || []).length} / {MAX_LANGUAGES}
+            </span>
           </div>
         </div>
       </AccordionSection>
@@ -1792,14 +1919,15 @@ export default function IdentityBackgroundPage() {
             errorKey="family.hasChildren"
           />
           {showFamilyChildren && (
-            <label className={fieldClass('family.childrenCount')}>
-              <span>Number of children</span>
+            <label className={fieldClass('family.childrenCount')} data-error-key="family.childrenCount">
+              <span><RequiredLabel required>Number of children</RequiredLabel></span>
               <input
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
                 maxLength={2}
                 name="childrenCount"
+                data-error-key="family.childrenCount"
                 value={form.family.childrenCount}
                 onChange={(e) => {
                   const digits = formatUnsignedDigits(e.target.value, 2)
@@ -1827,6 +1955,7 @@ export default function IdentityBackgroundPage() {
                 }}
                 onKeyDown={blockInvalidNumberKeys}
                 aria-label="Number of children own and adopted combined"
+                aria-required="true"
               />
               {fieldErrors['family.childrenCount'] && (
                 <span className="ob-field-error">{fieldErrors['family.childrenCount']}</span>
@@ -2438,7 +2567,9 @@ export default function IdentityBackgroundPage() {
             </span>
             <input
               type="text"
-              inputMode={form.idDocumentType === 'PASSPORT' ? 'text' : 'numeric'}
+              inputMode="text"
+              autoCapitalize="characters"
+              spellCheck={false}
               maxLength={form.idDocumentType === 'PASSPORT' ? 100 : 8}
               value={form.idDocumentNumber || ''}
               onChange={(e) => {
@@ -2450,7 +2581,7 @@ export default function IdentityBackgroundPage() {
               }}
               placeholder={
                 form.idDocumentType === 'DRIVER_LICENSE' || form.idDocumentType === 'STATE_ID'
-                  ? '8-digit number'
+                  ? '8 letters or numbers'
                   : form.idDocumentType
                     ? 'Enter number on the document'
                     : 'Select a document type first'
@@ -2583,7 +2714,11 @@ export default function IdentityBackgroundPage() {
                       .join(' • ') || 'Complete your profile to preview'}
                   </p>
                   <div className="ob-preview-tags">
-                    {form.pronouns && <span>{form.pronouns}</span>}
+                    {(isPronounSelfDescribe(form.pronouns) ? form._pronounsCustom : form.pronouns) && (
+                      <span>
+                        {isPronounSelfDescribe(form.pronouns) ? form._pronounsCustom : form.pronouns}
+                      </span>
+                    )}
                     {(user?.verified || vs?.overallStatus === 'VERIFIED') && (
                       <span className="verified">Verified Identity</span>
                     )}

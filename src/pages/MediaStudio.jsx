@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import api from '../api/axios';
 import GlassCard from '../components/GlassCard';
 import { getMediaUrl } from '../utils/mediaUrl';
+import { uploadMediaFile } from '../utils/mediaUpload';
 import { logClientError } from '../utils/safeLog';
 
 const MediaStudio = () => {
@@ -16,14 +16,9 @@ const MediaStudio = () => {
       return;
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
-
     try {
       // Calls existing Spring Boot UserMediaService endpoint
-      const response = await api.post('/media/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const response = await uploadMediaFile('/media/upload', file);
       setMedia([...media, response.data]);
     } catch (error) {
       logClientError('Upload failed', error);
