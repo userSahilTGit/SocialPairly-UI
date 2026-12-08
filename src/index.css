@@ -3765,12 +3765,23 @@ label.checkbox input {
   align-self: flex-start;
   padding-left: 0.1rem;
 }
-.ob-check-field input[type="checkbox"] {
+.ob-check-field input[type="checkbox"],
+.ob-check-field input[type="radio"] {
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
   accent-color: #6366f1;
   flex-shrink: 0;
+}
+.ob-inline-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin: 0.35rem 0 0.55rem;
+}
+.ob-inline-radios .ob-check-field {
+  min-height: auto;
+  align-self: center;
 }
 .ob-field input:hover,
 .ob-field select:hover,
@@ -4167,9 +4178,14 @@ button.ob-status-chip { cursor: pointer; }
   color: #334155;
   cursor: pointer;
 }
-.pfl-dropdown-portal button:hover {
+.pfl-dropdown-portal button:hover:not(:disabled) {
   background: #eef2ff;
   color: #4338ca;
+}
+.pfl-dropdown-portal button:disabled {
+  color: #94a3b8;
+  cursor: default;
+  opacity: 0.75;
 }
 .pfl-dropdown-portal button.is-others {
   color: #64748b;

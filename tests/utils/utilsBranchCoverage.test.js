@@ -681,7 +681,7 @@ describe('utils comprehensive branch coverage', () => {
       expect(errs['nationality.additionalNationalities']).toMatch(/Duplicate/)
       expect(errs['currentResidence.preferredFutureLocations']).toBeTruthy()
 
-      // Also cover hasChildren === 'YES' with null / 0 childrenCount and yearsInProfession > 80
+      // Also cover hasChildren === 'YES' with null / 0 childrenCount and yearsInProfession out of range
       const errs2 = validateIdentityForm(
         {
           ...baseForm,
@@ -692,7 +692,7 @@ describe('utils comprehensive branch coverage', () => {
         { countries },
       )
       expect(errs2['family.childrenCount']).toMatch(/Enter number of children/)
-      expect(errs2['career.yearsInProfession']).toMatch(/cannot exceed 80/)
+      expect(errs2['career.yearsInProfession']).toMatch(/between 0 and 15|15\+/)
 
       const errs3 = validateIdentityForm(
         {
