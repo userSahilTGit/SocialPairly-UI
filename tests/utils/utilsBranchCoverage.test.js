@@ -440,7 +440,8 @@ describe('utils comprehensive branch coverage', () => {
       expect(validateApproxYear('', { required: true })).toBe('Year is required')
       expect(validateApproxYear('', { required: false })).toBeNull()
       expect(validateApproxYear('20a4')).toMatch(/4-digit year/)
-      expect(validateApproxYear('1850')).toMatch(/between 1900/)
+      expect(validateApproxYear('1850')).toMatch(/between/)
+      expect(validateApproxYear('1900')).toMatch(/between/)
       expect(validateApproxYear('2020')).toBeNull()
     })
 
@@ -536,7 +537,20 @@ describe('utils comprehensive branch coverage', () => {
           { startYear: '2024', startMonth: 8, graduationYear: '2024', graduationMonth: 3 },
           fixedNow,
         ).graduationMonth,
-      ).toBeTruthy()
+      ).toMatch(/after start/)
+      expect(
+        educationDateErrors(
+          { startYear: '2000', graduationYear: '2005' },
+          fixedNow,
+          { dateOfBirth: '2000-05-01' },
+        ).startYear,
+      ).toMatch(/at least 5 years/)
+      expect(
+        educationDateErrors(
+          { startYear: '2020', graduationYear: '2020' },
+          fixedNow,
+        ).graduationYear,
+      ).toMatch(/after start year/)
     })
 
     it('covers preferred future locations, mapIdentityResponseToForm, and validateIdentityForm edge cases', () => {
