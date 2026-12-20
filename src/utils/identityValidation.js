@@ -248,6 +248,8 @@ export function validateEmploymentType(value) {
 }
 
 export const EDUCATION_MIN_YEAR = 1970
+/** Earliest school/education start relative to birth year (blocks start = DOB year). */
+export const MIN_EDUCATION_START_AGE_YEARS = 5
 
 /** Letters and spaces only (city). */
 export function formatEducationCity(value) {
@@ -743,23 +745,40 @@ export function contactPhoneForPayload(national, dialCode, { usOnly = false } = 
   return formatPhoneStorage(dialCode || '+91', digits)
 }
 
-const MIN_APPROX_YEAR = 1900
+/** Absolute earliest approx year when DOB is unknown: current year − {@link MAX_AGE}. */
+export function minApproxYearBound(now = new Date(), dateOfBirth = null) {
+  const max = now instanceof Date ? now.getFullYear() : currentCalendarYear()
+  let min = max - MAX_AGE
+  if (dateOfBirth) {
+    const dobYear = new Date(`${dateOfBirth}T00:00:00`).getFullYear()
+    if (Number.isFinite(dobYear)) {
+      min = Math.max(min, dobYear)
+    }
+  }
+  return min
+}
 
 export function currentCalendarYear() {
   return new Date().getFullYear()
 }
 
-/** Validates disclosure / judgment years (#1558, #1559). */
-export function validateApproxYear(value, { required = false } = {}) {
+/** Max lengths aligned with `user_life_profile` civil columns. */
+export const CIVIL_CATEGORIES_MAX_LEN = 255
+export const CIVIL_JURISDICTION_MAX_LEN = 120
+export const CIVIL_EXPLANATION_MAX_LEN = 2000
+
+/** Validates disclosure / judgment years (#1558, #1559). Rejects 1900-style extremes. */
+export function validateApproxYear(value, { required = false, dateOfBirth = null, now = new Date() } = {}) {
   const v = trimValue(value)
   if (!v) return required ? 'Year is required' : null
-  const max = currentCalendarYear()
+  const max = now instanceof Date ? now.getFullYear() : currentCalendarYear()
+  const min = minApproxYearBound(now instanceof Date ? now : new Date(), dateOfBirth)
   if (!/^\d{4}$/.test(v)) {
-    return `Enter a 4-digit year between ${MIN_APPROX_YEAR} and ${max}`
+    return `Enter a 4-digit year between ${min} and ${max}`
   }
   const year = Number(v)
-  if (!Number.isInteger(year) || year < MIN_APPROX_YEAR || year > max) {
-    return `Year must be between ${MIN_APPROX_YEAR} and ${max}`
+  if (!Number.isInteger(year) || year < min || year > max) {
+    return `Year must be between ${min} and ${max}`
   }
   return null
 }
@@ -1106,18 +1125,29 @@ export function isFutureYearMonth(month, year, now = new Date()) {
 /**
  * Cross-field education date rules, keyed by field name (startMonth, startYear, graduationMonth,
  * graduationYear). Only complete 4-digit years are compared.
+ * @param {object} edu
+ * @param {Date} [now]
+ * @param {{ dateOfBirth?: string|null }} [opts]
  */
-export function educationDateErrors(edu, now = new Date()) {
+export function educationDateErrors(edu, now = new Date(), opts = {}) {
   const errors = {}
   if (!edu) return errors
   const fullYear = (v) => /^\d{4}$/.test(String(v ?? '').trim())
   const nowYear = now.getFullYear()
   const nowKey = currentYearMonthValue(now)
+  const dobYear = opts.dateOfBirth
+    ? new Date(`${opts.dateOfBirth}T00:00:00`).getFullYear()
+    : null
+  const dobYearValid = Number.isFinite(dobYear) ? dobYear : null
+  const minStartYear = dobYearValid == null ? null : dobYearValid + MIN_EDUCATION_START_AGE_YEARS
 
   if (fullYear(edu.startYear)) {
     const sy = Number(edu.startYear)
     if (sy > nowYear) {
       errors.startYear = `Start year cannot be later than ${nowYear}`
+    } else if (minStartYear != null && sy < minStartYear) {
+      errors.startYear =
+        `Start year must be at least ${MIN_EDUCATION_START_AGE_YEARS} years after date of birth`
     } else if (edu.startMonth && yearMonthValue(edu.startMonth, sy) > nowKey) {
       errors.startMonth = 'Start month cannot be in the future'
     }
@@ -1131,13 +1161,15 @@ export function educationDateErrors(edu, now = new Date()) {
       errors.graduationYear = 'Graduation year cannot be before start year'
     } else if (edu.graduationMonth && yearMonthValue(edu.graduationMonth, gy) > nowKey) {
       errors.graduationMonth = 'Graduation month cannot be in the future'
-    } else if (
-      fullYear(edu.startYear)
-      && edu.startMonth
-      && edu.graduationMonth
-      && yearMonthValue(edu.graduationMonth, gy) < yearMonthValue(edu.startMonth, edu.startYear)
-    ) {
-      errors.graduationMonth = 'Graduation date cannot be before start date'
+    } else if (fullYear(edu.startYear)) {
+      const startKey = yearMonthValue(edu.startMonth || 1, edu.startYear)
+      const endKey = yearMonthValue(edu.graduationMonth || 1, gy)
+      const bothMonths = edu.startMonth && edu.graduationMonth
+      if (bothMonths && endKey <= startKey) {
+        errors.graduationMonth = 'Graduation date must be after start date'
+      } else if (!bothMonths && gy <= Number(edu.startYear)) {
+        errors.graduationYear = 'Graduation year must be after start year'
+      }
     }
   }
   return errors
@@ -1755,7 +1787,12 @@ export function validateIdentityForm(form, action, refData) {
         errors[`educations.${i}.${field}`] = `${label} must be between ${EDUCATION_MIN_YEAR} and ${currentYear}`
         return null
       }
-      if (dobYearValid != null && y < dobYearValid) {
+      if (field === 'startYear' && dobYearValid != null && y < dobYearValid + MIN_EDUCATION_START_AGE_YEARS) {
+        errors[`educations.${i}.${field}`] =
+          `Start year must be at least ${MIN_EDUCATION_START_AGE_YEARS} years after date of birth`
+        return null
+      }
+      if (field !== 'startYear' && dobYearValid != null && y < dobYearValid) {
         errors[`educations.${i}.${field}`] = `${label} cannot be earlier than date of birth`
         return null
       }
@@ -1778,7 +1815,7 @@ export function validateIdentityForm(form, action, refData) {
     }
 
     if (start != null || grad != null) {
-      Object.entries(educationDateErrors(edu)).forEach(([field, message]) => {
+      Object.entries(educationDateErrors(edu, new Date(), { dateOfBirth: form.dateOfBirth })).forEach(([field, message]) => {
         const key = `educations.${i}.${field}`
         if (!errors[key]) errors[key] = message
       })
@@ -1809,10 +1846,28 @@ export function validateIdentityForm(form, action, refData) {
     }
   }
 
-  const civilApproxErr = validateApproxYear(form.civilJudgment?.approxYear)
+  const civilApproxErr = validateApproxYear(form.civilJudgment?.approxYear, {
+    dateOfBirth: form.dateOfBirth,
+  })
   if (civilApproxErr) errors['civilJudgment.approxYear'] = civilApproxErr
-  const safetyApproxErr = validateApproxYear(form.safety?.approxYear)
+  const safetyApproxErr = validateApproxYear(form.safety?.approxYear, {
+    dateOfBirth: form.dateOfBirth,
+  })
   if (safetyApproxErr) errors['safety.approxYear'] = safetyApproxErr
+
+  const civil = form.civilJudgment || {}
+  if (trimValue(civil.categories).length > CIVIL_CATEGORIES_MAX_LEN) {
+    errors['civilJudgment.categories'] =
+      `Categories must be at most ${CIVIL_CATEGORIES_MAX_LEN} characters`
+  }
+  if (trimValue(civil.jurisdiction).length > CIVIL_JURISDICTION_MAX_LEN) {
+    errors['civilJudgment.jurisdiction'] =
+      `Jurisdiction must be at most ${CIVIL_JURISDICTION_MAX_LEN} characters`
+  }
+  if (trimValue(civil.explanation).length > CIVIL_EXPLANATION_MAX_LEN) {
+    errors['civilJudgment.explanation'] =
+      `Explanation must be at most ${CIVIL_EXPLANATION_MAX_LEN} characters`
+  }
 
   const idDocErr = validateIdDocumentNumber(form.idDocumentType, form.idDocumentNumber)
   if (idDocErr) errors.idDocumentNumber = idDocErr

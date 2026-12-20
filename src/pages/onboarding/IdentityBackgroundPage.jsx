@@ -72,6 +72,10 @@ import {
   isFutureYearMonth,
   nationalityImmigrationChecks,
   unrecognizedNationalityTokens,
+  minApproxYearBound,
+  CIVIL_CATEGORIES_MAX_LEN,
+  CIVIL_JURISDICTION_MAX_LEN,
+  CIVIL_EXPLANATION_MAX_LEN,
   PROFICIENCY_LEVELS,
 } from '../../utils/identityValidation'
 import {
@@ -112,7 +116,8 @@ function unknownNationalitiesMessage(tokens) {
 
 const EDUCATION_DATE_FIELDS = ['startMonth', 'startYear', 'graduationMonth', 'graduationYear']
 /** Messages produced by educationDateErrors (not the per-field 1970–current range checks). */
-const EDUCATION_DATE_RULE_PATTERN = /cannot be (later than|before|in the future)/
+const EDUCATION_DATE_RULE_PATTERN =
+  /cannot be (later than|before|in the future)|must be (after|at least)/
 
 function enumOptions(list) {
   return (list || []).map((value) => ({ value, label: humanizeEnum(value) }))
@@ -380,9 +385,10 @@ export default function IdentityBackgroundPage() {
       return
     }
     const maxYear = currentCalendarYear()
+    const minYear = minApproxYearBound(new Date(), form.dateOfBirth)
     if (raw.length === 4) {
       const year = Number(raw)
-      if (year < 1900 || year > maxYear) return
+      if (year < minYear || year > maxYear) return
     }
     patchSection(section, { approxYear: raw })
   }
@@ -394,7 +400,7 @@ export default function IdentityBackgroundPage() {
       setFieldError(key, null)
       return
     }
-    setFieldError(key, validateApproxYear(raw))
+    setFieldError(key, validateApproxYear(raw, { dateOfBirth: form.dateOfBirth }))
   }
 
   const onCountryChange = (e) => {
@@ -450,7 +456,7 @@ export default function IdentityBackgroundPage() {
   }
 
   const syncEducationDateErrors = (index, edu) => {
-    const rules = educationDateErrors(edu)
+    const rules = educationDateErrors(edu, new Date(), { dateOfBirth: form.dateOfBirth })
     setFieldErrors((prev) => {
       let changed = false
       const next = { ...prev }
@@ -2558,13 +2564,27 @@ export default function IdentityBackgroundPage() {
           />
           {showCivilDetails && (
             <>
-              <label className="ob-field">
+              <label className={fieldClass('civilJudgment.categories')}>
                 <span>Categories</span>
-                <input name="categories" value={form.civilJudgment.categories} onChange={onSectionChange('civilJudgment')} />
+                <input
+                  name="categories"
+                  maxLength={CIVIL_CATEGORIES_MAX_LEN}
+                  value={form.civilJudgment.categories}
+                  onChange={onSectionChange('civilJudgment')}
+                  {...inputA11y('civilJudgment.categories')}
+                />
+                <FieldError name="civilJudgment.categories" />
               </label>
-              <label className="ob-field">
+              <label className={fieldClass('civilJudgment.jurisdiction')}>
                 <span>Jurisdiction</span>
-                <input name="jurisdiction" value={form.civilJudgment.jurisdiction} onChange={onSectionChange('civilJudgment')} />
+                <input
+                  name="jurisdiction"
+                  maxLength={CIVIL_JURISDICTION_MAX_LEN}
+                  value={form.civilJudgment.jurisdiction}
+                  onChange={onSectionChange('civilJudgment')}
+                  {...inputA11y('civilJudgment.jurisdiction')}
+                />
+                <FieldError name="civilJudgment.jurisdiction" />
               </label>
               <label className={fieldClass('civilJudgment.approxYear')}>
                 <span>Approx. year</span>
@@ -2586,9 +2606,17 @@ export default function IdentityBackgroundPage() {
                 <input type="checkbox" name="resolved" checked={!!form.civilJudgment.resolved} onChange={onSectionChange('civilJudgment')} />
                 <span>Resolved</span>
               </label>
-              <label className="ob-field">
+              <label className={fieldClass('civilJudgment.explanation')}>
                 <span>Explanation</span>
-                <textarea name="explanation" rows={3} value={form.civilJudgment.explanation} onChange={onSectionChange('civilJudgment')} />
+                <textarea
+                  name="explanation"
+                  rows={3}
+                  maxLength={CIVIL_EXPLANATION_MAX_LEN}
+                  value={form.civilJudgment.explanation}
+                  onChange={onSectionChange('civilJudgment')}
+                  {...inputA11y('civilJudgment.explanation')}
+                />
+                <FieldError name="civilJudgment.explanation" />
               </label>
             </>
           )}

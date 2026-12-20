@@ -268,7 +268,11 @@ describe('validateEmail / phone / ssn', () => {
     expect(validateApproxYear('')).toBeNull()
     expect(validateApproxYear('-5')).toMatch(/between/)
     expect(validateApproxYear('3000')).toMatch(/between/)
+    expect(validateApproxYear('1900')).toMatch(/between/)
     expect(validateApproxYear('2020')).toBeNull()
+    expect(validateApproxYear('1900', { dateOfBirth: '1995-06-01' })).toMatch(/between/)
+    expect(validateApproxYear('1994', { dateOfBirth: '1995-06-01' })).toMatch(/between/)
+    expect(validateApproxYear('2010', { dateOfBirth: '1995-06-01' })).toBeNull()
   })
 
   it('resolves additional nationality names (#1552)', () => {
@@ -660,10 +664,47 @@ describe('validateIdentityForm', () => {
     }), 'SAVE_LATER')
     expect(errors['educations.0.city']).toMatch(/letters/)
     expect(errors['educations.0.degree']).toMatch(/letters/)
-    expect(errors['educations.0.graduationMonth']).toMatch(/before start/)
+    expect(errors['educations.0.graduationMonth']).toMatch(/after start/)
     expect(errors['educations.1.startYear']).toMatch(/4-digit/)
     expect(errors['educations.1.graduationYear']).toMatch(/between|4-digit/)
     expect(errors['educations.2.startYear']).toMatch(/date of birth/)
+  })
+
+  it('rejects civil judgment year 1900 and oversized text fields', () => {
+    const errors = validateIdentityForm(baseForm({
+      dateOfBirth: '1990-01-01',
+      civilJudgment: {
+        hasJudgment: 'YES',
+        categories: 'x'.repeat(256),
+        jurisdiction: 'y'.repeat(121),
+        approxYear: '1900',
+        explanation: 'z'.repeat(2001),
+      },
+    }), 'SAVE_LATER')
+    expect(errors['civilJudgment.approxYear']).toMatch(/between/)
+    expect(errors['civilJudgment.categories']).toMatch(/255/)
+    expect(errors['civilJudgment.jurisdiction']).toMatch(/120/)
+    expect(errors['civilJudgment.explanation']).toMatch(/2000/)
+  })
+
+  it('rejects education start in birth year and graduation equal to start', () => {
+    const errors = validateIdentityForm(baseForm({
+      dateOfBirth: '2000-01-15',
+      educations: [{
+        institution: 'Test School',
+        startYear: '2000',
+        graduationYear: '2000',
+      }, {
+        institution: 'Later School',
+        startMonth: 6,
+        startYear: '2018',
+        graduationMonth: 6,
+        graduationYear: '2018',
+      }],
+    }), 'SAVE_LATER')
+    expect(errors['educations.0.startYear']).toMatch(/at least 5 years after date of birth/)
+    expect(errors['educations.0.graduationYear']).toMatch(/after start year/)
+    expect(errors['educations.1.graduationMonth']).toMatch(/after start date/)
   })
 
   it('uses form postal regex only when it matches current residence country', () => {
