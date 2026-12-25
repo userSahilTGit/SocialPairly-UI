@@ -1,12 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Search, X } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import SiteFooter from '../components/SiteFooter'
+import AdminUserProfileModal from '../components/AdminUserProfileModal'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { formatCallbackSchedule } from '../utils/callbackSlots'
 import { canViewCallRequests } from '../utils/employeeAccess'
+import {
+    isSpecialAccessUser,
+    matchesAdminUserSearch,
+    matchesProfileFilter,
+    matchesSubscriptionFilter,
+} from '../utils/adminUserSearch'
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
     PieChart, Pie, Cell, Legend, CartesianGrid,
@@ -52,6 +60,11 @@ export default function AdminDashboard() {
     const [nudgeSending, setNudgeSending] = useState(false)
     // null = API order; 'desc' = newest first; 'asc' = oldest first
     const [dateSort, setDateSort] = useState(null)
+    const [userSearch, setUserSearch] = useState('')
+    const [userGroup, setUserGroup] = useState('members')
+    const [profileFilter, setProfileFilter] = useState('all')
+    const [subscriptionFilter, setSubscriptionFilter] = useState('all')
+    const [profileUserId, setProfileUserId] = useState(null)
 
     useEffect(() => {
         const load = async () => {
@@ -82,12 +95,55 @@ export default function AdminDashboard() {
         load()
     }, [canViewCallbacks])
 
+    const memberUsers = useMemo(
+        () => users.filter((u) => !isSpecialAccessUser(u)),
+        [users],
+    )
+    const staffUsers = useMemo(
+        () => users.filter((u) => isSpecialAccessUser(u)),
+        [users],
+    )
+    const groupUsers = userGroup === 'staff' ? staffUsers : memberUsers
+    const showSubscription = userGroup !== 'staff'
+
+    const filteredUsers = useMemo(
+        () => groupUsers.filter((u) => (
+            matchesAdminUserSearch(u, userSearch)
+            && matchesProfileFilter(u, profileFilter)
+            && (showSubscription ? matchesSubscriptionFilter(u, subscriptionFilter) : true)
+        )),
+        [groupUsers, userSearch, profileFilter, subscriptionFilter, showSubscription],
+    )
+
     const sortedUsers = !dateSort
-        ? users
-        : [...users].sort((a, b) => {
+        ? filteredUsers
+        : [...filteredUsers].sort((a, b) => {
             const diff = getJoinedTimestamp(a.createdAt) - getJoinedTimestamp(b.createdAt)
             return dateSort === 'asc' ? diff : -diff
         })
+
+    const filtersActive = Boolean(userSearch.trim())
+        || profileFilter !== 'all'
+        || (showSubscription && subscriptionFilter !== 'all')
+
+    const groupLabel = userGroup === 'staff' ? 'Employees & special access' : 'Members'
+    const headingCount = filtersActive
+        ? `${sortedUsers.length} of ${groupUsers.length}`
+        : String(groupUsers.length)
+
+    const openUserProfile = (member) => {
+        if (member?.id == null) return
+        setProfileUserId(member.id)
+    }
+
+    const closeUserProfile = () => setProfileUserId(null)
+
+    const handleUserRowKeyDown = (event, member) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            openUserProfile(member)
+        }
+    }
 
     const toggleDateSort = () => {
         setDateSort((prev) => {
@@ -332,9 +388,9 @@ export default function AdminDashboard() {
 
                     <div className="dashboard-users-card">
                         <div className="dashboard-users-head">
-                            <h2>All Users ({users.length})</h2>
+                            <h2>{groupLabel} ({headingCount})</h2>
                             <p className="dashboard-users-hint">
-                                Incomplete profiles show a Nudge action to email the member and ask them to finish registration.
+                                Click a row to view the member’s full profile. Incomplete profiles show a Nudge action to email the member and ask them to finish registration.
                             </p>
                         </div>
                         {actionMessage.text && (
@@ -345,6 +401,79 @@ export default function AdminDashboard() {
                                 {actionMessage.text}
                             </div>
                         )}
+                        <div className="dashboard-users-toolbar">
+                            <div className="dashboard-users-search">
+                                <Search size={16} className="dashboard-users-search-icon" aria-hidden="true" />
+                                <input
+                                    type="search"
+                                    value={userSearch}
+                                    onChange={(e) => setUserSearch(e.target.value)}
+                                    placeholder="Search by name, email, user ID, or phone"
+                                    aria-label="Search users by name, email, user ID, or phone"
+                                    data-testid="admin-users-search"
+                                />
+                                {userSearch && (
+                                    <button
+                                        type="button"
+                                        className="dashboard-users-search-clear"
+                                        onClick={() => setUserSearch('')}
+                                        aria-label="Clear user search"
+                                    >
+                                        <X size={16} />
+                                    </button>
+                                )}
+                            </div>
+                            <div className="dashboard-users-toggle" role="group" aria-label="User group">
+                                <button
+                                    type="button"
+                                    className={`dashboard-users-toggle-btn${userGroup === 'members' ? ' is-active' : ''}`}
+                                    onClick={() => setUserGroup('members')}
+                                    aria-pressed={userGroup === 'members'}
+                                    data-testid="admin-users-toggle-members"
+                                >
+                                    Members ({memberUsers.length})
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`dashboard-users-toggle-btn${userGroup === 'staff' ? ' is-active' : ''}`}
+                                    onClick={() => setUserGroup('staff')}
+                                    aria-pressed={userGroup === 'staff'}
+                                    data-testid="admin-users-toggle-staff"
+                                >
+                                    Employees ({staffUsers.length})
+                                </button>
+                            </div>
+                            <div className="dashboard-users-filters">
+                                <label className="dashboard-users-filter">
+                                    <span>Profile</span>
+                                    <select
+                                        value={profileFilter}
+                                        onChange={(e) => setProfileFilter(e.target.value)}
+                                        aria-label="Filter by profile status"
+                                        data-testid="admin-users-profile-filter"
+                                    >
+                                        <option value="all">All profiles</option>
+                                        <option value="complete">Complete</option>
+                                        <option value="incomplete">Incomplete</option>
+                                    </select>
+                                </label>
+                                {showSubscription && (
+                                    <label className="dashboard-users-filter">
+                                        <span>Subscription</span>
+                                        <select
+                                            value={subscriptionFilter}
+                                            onChange={(e) => setSubscriptionFilter(e.target.value)}
+                                            aria-label="Filter by subscription status"
+                                            data-testid="admin-users-subscription-filter"
+                                        >
+                                            <option value="all">All subscriptions</option>
+                                            <option value="subscribed">Subscribed</option>
+                                            <option value="unsubscribed">Unsubscribed</option>
+                                        </select>
+                                    </label>
+                                )}
+                            </div>
+                        </div>
                         <div className="dashboard-table-wrapper">
                             <table className="dashboard-table dashboard-users-table">
                                 <thead>
@@ -355,7 +484,9 @@ export default function AdminDashboard() {
                                         <th className="col-phone" scope="col">Phone</th>
                                         <th className="col-role" scope="col">Role</th>
                                         <th className="col-profile" scope="col">Profile</th>
-                                        <th className="col-subscription" scope="col">Subscription</th>
+                                        {showSubscription && (
+                                            <th className="col-subscription" scope="col">Subscription</th>
+                                        )}
                                         <th className="col-joined" scope="col">
                                             <button
                                                 type="button"
@@ -374,11 +505,29 @@ export default function AdminDashboard() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {sortedUsers.map((u) => {
+                                    {sortedUsers.length === 0 ? (
+                                        <tr className="dashboard-users-empty-row">
+                                            <td colSpan={showSubscription ? 9 : 8}>
+                                                {groupUsers.length === 0
+                                                    ? (userGroup === 'staff'
+                                                        ? 'No employees or special-access users yet.'
+                                                        : 'No members yet.')
+                                                    : 'No users match your search or filters.'}
+                                            </td>
+                                        </tr>
+                                    ) : sortedUsers.map((u) => {
                                         const fullName = [u.firstName, u.lastName].filter(Boolean).join(' ')
                                         const userIdLabel = u.id == null ? '—' : String(u.id)
                                         return (
-                                        <tr key={u.id ?? fullName}>
+                                        <tr
+                                            key={u.id ?? fullName}
+                                            className="dashboard-user-row"
+                                            tabIndex={u.id != null ? 0 : undefined}
+                                            onClick={() => openUserProfile(u)}
+                                            onKeyDown={(e) => handleUserRowKeyDown(e, u)}
+                                            aria-label={`View details for ${fullName || u.email || 'user'}`}
+                                            data-testid="admin-user-row"
+                                        >
                                             <td className="col-id" title={userIdLabel} data-testid="admin-user-id">
                                                 <span className="dashboard-user-id">{userIdLabel}</span>
                                             </td>
@@ -395,18 +544,23 @@ export default function AdminDashboard() {
                                                     {u.profileCompleted ? 'Complete' : 'Incomplete'}
                                                 </span>
                                             </td>
-                                            <td className="col-subscription">
-                                                <span className={`dashboard-badge ${u.subscriptionDetails === 'Subscribed' ? 'badge-yes' : 'badge-no'}`}>
-                                                    {u.subscriptionDetails === 'Subscribed' ? 'Yes' : 'No'}
-                                                </span>
-                                            </td>
+                                            {showSubscription && (
+                                                <td className="col-subscription">
+                                                    <span className={`dashboard-badge ${u.subscriptionDetails === 'Subscribed' ? 'badge-yes' : 'badge-no'}`}>
+                                                        {u.subscriptionDetails === 'Subscribed' ? 'Yes' : 'No'}
+                                                    </span>
+                                                </td>
+                                            )}
                                             <td className="col-joined">{formatJoinedDate(u.createdAt)}</td>
                                             <td className="col-actions">
                                                 {!u.profileCompleted && u.id != null ? (
                                                     <button
                                                         type="button"
                                                         className="btn-dashboard-nudge"
-                                                        onClick={() => openNudge(u)}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation()
+                                                            openNudge(u)
+                                                        }}
                                                         data-testid="admin-nudge-profile"
                                                     >
                                                         Nudge
@@ -424,6 +578,12 @@ export default function AdminDashboard() {
                     </div>
                 </div>
             </div>
+
+            <AdminUserProfileModal
+                open={profileUserId != null}
+                userId={profileUserId}
+                onClose={closeUserProfile}
+            />
 
             {nudgeTarget && (
                 <div className="modal-overlay" role="presentation" onClick={closeNudge}>
