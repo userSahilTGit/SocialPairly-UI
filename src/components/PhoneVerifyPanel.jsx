@@ -1,26 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
-import { signInWithPhoneNumber } from 'firebase/auth'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, ShieldAlert } from 'lucide-react'
-import { auth } from '../config/firebase'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import PhoneCountryCodeSelect from './PhoneCountryCodeSelect'
 import { formatPhoneE164, formatPhoneNationalInput, formatPhoneStorage, getPhoneNationalLength, isValidPhoneNational, phoneNationalValidationMessage, splitPhone } from '../utils/phoneFormat'
 import { hasUsablePhoneNumber } from '../utils/verification'
-import {
-  firebasePhoneErrorMessage,
-  getInvisibleRecaptcha,
-  resetInvisibleRecaptcha,
-} from '../utils/firebasePhone'
 
 const PHONE_CHANGE_APPROVAL_PATTERN = /requires approval/i
 
 const digitsOnly = (value) => String(value || '').replace(/\D/g, '')
 
+const apiError = (err, fallback) =>
+  err.response?.data?.message || err.response?.data?.error || fallback
+
 /**
- * Shared Firebase phone add / change / verify UI for Profile and Modal.
+ * Shared phone add / change / verify UI for Profile and Modal.
  * Replacing an existing number first needs the 4-digit email code (backend-enforced).
- * Captcha runs invisibly off-screen (Firebase web still requires it for real SMS).
+ * SMS codes are sent by the backend through Twilio Verify.
  */
 export default function PhoneVerifyPanel({
   onVerified,
@@ -36,14 +32,11 @@ export default function PhoneVerifyPanel({
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
-  const confirmationRef = useRef(null)
-  const verifierRef = useRef(null)
 
   const verified = user?.phoneVerified === true
   const hasPhone = hasUsablePhoneNumber(user)
   const phoneE164 = formatPhoneE164(countryCode, national)
   const phoneStored = formatPhoneStorage(countryCode, national)
-  const testMode = import.meta.env.VITE_FIREBASE_PHONE_TEST_MODE === 'true'
   const isReplacingNumber = hasPhone && digitsOnly(user?.phoneNumber) !== digitsOnly(phoneStored)
 
   useEffect(() => {
@@ -55,10 +48,6 @@ export default function PhoneVerifyPanel({
     setCountryCode(split.countryCode)
     setNational(hasUsablePhoneNumber(user) ? split.national : '')
   }, [user?.id, user?.phoneNumber])
-
-  useEffect(() => () => {
-    resetInvisibleRecaptcha(verifierRef)
-  }, [])
 
   const applyUser = (payload) => {
     if (payload?.user) {
@@ -88,10 +77,11 @@ export default function PhoneVerifyPanel({
         await requestChangeApproval()
         return
       }
-      await savePhoneAndSendSms()
+      await savePhone()
+      setStep('verify')
+      setMessage('Mobile number saved. Verify it with a 6-digit SMS code.')
     } catch (err) {
-      await resetInvisibleRecaptcha(verifierRef)
-      const msg = err.response?.data?.message || err.response?.data?.error || firebasePhoneErrorMessage(err)
+      const msg = apiError(err, 'Could not save the mobile number. Please try again.')
       if (PHONE_CHANGE_APPROVAL_PATTERN.test(msg) && step !== 'approve') {
         await requestChangeApproval().catch(() => setError(msg))
       } else {
@@ -108,11 +98,12 @@ export default function PhoneVerifyPanel({
     setMessage('')
     setLoading(true)
     try {
-      await savePhoneAndSendSms(approvalOtp)
+      await savePhone(approvalOtp)
       setApprovalOtp('')
+      setStep('verify')
+      setMessage('Number change approved. Verify this mobile number with an SMS code.')
     } catch (err) {
-      await resetInvisibleRecaptcha(verifierRef)
-      setError(err.response?.data?.message || err.response?.data?.error || firebasePhoneErrorMessage(err))
+      setError(apiError(err, 'Could not approve the number change. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -124,38 +115,34 @@ export default function PhoneVerifyPanel({
     try {
       await requestChangeApproval()
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not send the code. Please try again.')
+      setError(apiError(err, 'Could not send the code. Please try again.'))
     } finally {
       setLoading(false)
     }
   }
 
-  const savePhoneAndSendSms = async (otpForChange) => {
+  const savePhone = async (otpForChange) => {
     const { data } = await api.put('/users/me/phone', {
       phoneNumber: phoneStored,
       ...(otpForChange ? { otp: otpForChange } : {}),
     })
     applyUser(data)
-    if (otpForChange) {
-      setStep('phone')
-      setMessage('Number change approved.')
-    }
+    return data
+  }
 
+  const sendSmsCode = async (e) => {
+    e?.preventDefault?.()
+    setError('')
+    setMessage('')
+    setLoading(true)
     try {
-      // Recreate verifier each send — safest after previous confirm/clear
-      await resetInvisibleRecaptcha(verifierRef)
-      const appVerifier = await getInvisibleRecaptcha(verifierRef)
-      confirmationRef.current = await signInWithPhoneNumber(auth, phoneE164, appVerifier)
-      setMessage(
-        testMode
-          ? 'Test mode: enter the fixed code from Firebase Console → Phone numbers for testing.'
-          : 'If Firebase delivered the SMS, enter the 6-digit code below. Delivery can take up to a minute.'
-      )
+      const sms = await api.post('/auth/phone-verification/send')
+      setMessage(sms.data?.message || 'If the SMS was delivered, enter the 6-digit code below. Delivery can take up to a minute.')
       setStep('otp')
     } catch (err) {
-      await resetInvisibleRecaptcha(verifierRef)
-      const smsError = firebasePhoneErrorMessage(err)
-      setError(otpForChange ? `Your number was updated, but the SMS code could not be sent: ${smsError}` : smsError)
+      setError(apiError(err, 'Could not send the SMS code. Please try again.'))
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -163,26 +150,18 @@ export default function PhoneVerifyPanel({
     e.preventDefault()
     setError('')
     setMessage('')
-    if (!confirmationRef.current) {
-      setError('Request a new verification code first')
-      return
-    }
     setLoading(true)
     try {
-      const cred = await confirmationRef.current.confirm(otp)
-      const idToken = await cred.user.getIdToken()
-      const { data } = await api.post('/auth/phone-verification/firebase', { idToken })
+      const { data } = await api.post('/auth/phone-verification/check', { otp })
       applyUser(data)
       await refreshUser().catch(() => {})
-      await resetInvisibleRecaptcha(verifierRef)
-      confirmationRef.current = null
       setMessage(data?.message || 'Phone verified')
       setEditing(false)
       setStep('phone')
       setOtp('')
       onVerified?.()
     } catch (err) {
-      setError(err.response?.data?.message || err.response?.data?.error || firebasePhoneErrorMessage(err))
+      setError(apiError(err, 'Could not verify the SMS code. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -195,8 +174,6 @@ export default function PhoneVerifyPanel({
     setApprovalOtp('')
     setError('')
     setMessage('')
-    confirmationRef.current = null
-    resetInvisibleRecaptcha(verifierRef)
   }
 
   if (!editing && hasPhone) {
@@ -233,7 +210,7 @@ export default function PhoneVerifyPanel({
           <p className="auth-side-sub">
             {hasPhone
               ? 'For your security, changing your number needs a code sent to your account email, then SMS verification of the new number.'
-              : 'SMS is sent by Firebase.'}
+              : 'We will send a 6-digit SMS code to verify this number.'}
           </p>
         </>
       )}
@@ -278,13 +255,34 @@ export default function PhoneVerifyPanel({
             className="btn btn-block auth-primary-btn"
             disabled={loading || !isValidPhoneNational(national, countryCode)}
           >
-            {loading ? 'Sending...' : isReplacingNumber ? 'Request change approval' : 'Send verification code'}
+            {loading ? 'Saving...' : isReplacingNumber ? 'Request change approval' : 'Save number'}
           </button>
           {hasPhone && (
             <button type="button" className="btn btn-block btn-secondary" onClick={() => setEditing(false)} disabled={loading}>
               Cancel
             </button>
           )}
+        </form>
+      ) : step === 'verify' ? (
+        <form onSubmit={sendSmsCode} className="phone-verify-actions">
+          <p className="auth-side-sub" style={{ marginTop: 0 }}>
+            Verify <strong>{phoneStored || user?.phoneNumber}</strong> with a 6-digit SMS code.
+          </p>
+          <button type="submit" className="btn btn-block auth-primary-btn" disabled={loading}>
+            {loading ? 'Sending...' : 'Send verification code'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-block btn-secondary"
+            onClick={() => {
+              setStep('phone')
+              setMessage('')
+              setError('')
+            }}
+            disabled={loading}
+          >
+            Change number
+          </button>
         </form>
       ) : step === 'approve' ? (
         <form onSubmit={approveChange} className="phone-verify-actions">
@@ -349,7 +347,7 @@ export default function PhoneVerifyPanel({
           <button type="submit" className="btn btn-block auth-primary-btn" disabled={loading || otp.length !== 6}>
             {loading ? 'Verifying...' : 'Verify phone'}
           </button>
-          <button type="button" className="link-btn" style={{ display: 'block', margin: '8px auto 0' }} onClick={sendCode} disabled={loading}>
+          <button type="button" className="link-btn" style={{ display: 'block', margin: '8px auto 0' }} onClick={sendSmsCode} disabled={loading}>
             Resend code
           </button>
           <button
@@ -359,8 +357,6 @@ export default function PhoneVerifyPanel({
             onClick={() => {
               setStep('phone')
               setOtp('')
-              confirmationRef.current = null
-              resetInvisibleRecaptcha(verifierRef)
             }}
             disabled={loading}
           >

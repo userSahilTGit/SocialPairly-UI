@@ -5,15 +5,14 @@ import { clearCachedPremiumStatus, writeCachedPremiumStatus } from '../utils/sub
 
 /**
  * Central toggle for phone verification enforcement.
- * false = optional (Skip / Remind Me Later allowed) — Firebase phone auth used when verifying
+ * false = optional (Skip / Remind Me Later allowed) — Twilio SMS used when verifying
  * true  = block unverified users (enable guard in ProtectedRoute.jsx)
  */
 export const IS_PHONE_VERIFICATION_MANDATORY = false
 
 /**
- * Phase 1: Firebase SMS (Blaze billing) is not enabled.
  * When false, signup/login must not prompt for Phone/SMS verification after email OTP.
- * Set true when SMS subscription / Firebase Phone Auth is live.
+ * Set true when Twilio SMS verification is live.
  */
 export const IS_PHONE_SMS_VERIFICATION_ENABLED = true
 

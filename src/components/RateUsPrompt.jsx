@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Star } from 'lucide-react'
 import api from '../api/axios'
-import { useAuth } from '../context/AuthContext'
+import { PHONE_VERIFY_DISMISS_KEY, useAuth } from '../context/AuthContext'
 import { isEmployeeUser } from '../utils/employeeAccess'
 import RateUsModal from './RateUsModal'
+
+export const RATE_US_OPEN_EVENT = 'sp-rate-us-open'
 
 const FIRST_ENGAGED_KEY = 'sp_rate_first_engaged_at'
 const LOGIN_COUNT_KEY = 'sp_rate_login_count'
@@ -64,17 +64,16 @@ function markMaybeLater() {
 /**
  * Optional Rate Us prompt for members (free + premium):
  * - 1st login/session: after 5 minutes on the site
- * - 2nd login onwards: show again (Maybe later dismisses for this session)
+ * - 2nd login onwards: show the star form shortly after enter
+ * Maybe later dismisses for this session.
  */
 export default function RateUsPrompt() {
   const { user } = useAuth()
-  const [softOpen, setSoftOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const timerRef = useRef(null)
 
   useEffect(() => {
     if (!user || isEmployeeUser(user)) {
-      setSoftOpen(false)
       setFormOpen(false)
       return undefined
     }
@@ -92,7 +91,7 @@ export default function RateUsPrompt() {
       } catch {
         /* treat as unrated */
       }
-      if (!cancelled) setSoftOpen(true)
+      if (!cancelled) setFormOpen(true)
     }
 
     if (loginCount <= 1) {
@@ -100,7 +99,7 @@ export default function RateUsPrompt() {
       const waitMs = Math.max(0, firstEngaged + FIVE_MINUTES_MS - Date.now())
       timerRef.current = window.setTimeout(maybeShow, waitMs)
     } else {
-      // Returning login: optional prompt shortly after enter.
+      // Returning login: optional star form shortly after enter.
       timerRef.current = window.setTimeout(maybeShow, 2500)
     }
 
@@ -113,58 +112,31 @@ export default function RateUsPrompt() {
     }
   }, [user])
 
+  useEffect(() => {
+    if (!formOpen) return
+    try {
+      sessionStorage.setItem(PHONE_VERIFY_DISMISS_KEY, '1')
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new CustomEvent(RATE_US_OPEN_EVENT, { detail: true }))
+  }, [formOpen])
+
   if (!user || isEmployeeUser(user)) return null
 
-  const handleMaybeLater = () => {
+  const dismissForSession = () => {
     markMaybeLater()
-    setSoftOpen(false)
-  }
-
-  const openForm = () => {
-    setSoftOpen(false)
-    setFormOpen(true)
+    setFormOpen(false)
   }
 
   return (
-    <>
-      {softOpen && createPortal(
-        <div className="plan-modal-overlay" onClick={handleMaybeLater}>
-          <div
-            className="rate-us-modal rate-us-soft-prompt"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="rate-us-soft-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="rate-us-head">
-              <span className="settings-row-icon settings-row-icon--rate" aria-hidden>
-                <Star size={18} />
-              </span>
-              <div>
-                <h2 id="rate-us-soft-title">Enjoying SocialPairly?</h2>
-                <p>Share a quick 1–5 star rating whenever you are ready. This is optional.</p>
-              </div>
-            </div>
-            <div className="security-modal-actions">
-              <button type="button" className="security-cancel" onClick={handleMaybeLater}>
-                Maybe later
-              </button>
-              <button type="button" className="btn auth-primary-btn" onClick={openForm}>
-                Rate Us
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
-
-      <RateUsModal
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        onSubmitted={() => {
-          markMaybeLater()
-        }}
-      />
-    </>
+    <RateUsModal
+      open={formOpen}
+      dismissLabel="Maybe later"
+      onClose={dismissForSession}
+      onSubmitted={() => {
+        markMaybeLater()
+      }}
+    />
   )
 }

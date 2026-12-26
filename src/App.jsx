@@ -6,7 +6,7 @@ import ProtectedRoute from './components/ProtectedRoute'
 import PhoneVerificationModal from './components/PhoneVerificationModal'
 import SessionTimeoutDialog from './components/SessionTimeoutDialog'
 import SupportContactFab from './components/SupportContactFab'
-import RateUsPrompt from './components/RateUsPrompt'
+import RateUsPrompt, { RATE_US_OPEN_EVENT } from './components/RateUsPrompt'
 import RouteSeo from './components/RouteSeo'
 import { userNeedsPhoneVerification } from './utils/verification'
 import { GOOGLE_CLIENT_ID } from './config/oauth'
@@ -56,6 +56,12 @@ export default function App() {
 
     setShowPhoneModal(shouldShow)
   }, [user])
+
+  useEffect(() => {
+    const hidePhoneForRating = () => setShowPhoneModal(false)
+    window.addEventListener(RATE_US_OPEN_EVENT, hidePhoneForRating)
+    return () => window.removeEventListener(RATE_US_OPEN_EVENT, hidePhoneForRating)
+  }, [])
 
   if (loading) {
     return <div className="center">Loading...</div>

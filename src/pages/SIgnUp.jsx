@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CheckCircle2, Eye, EyeOff } from 'lucide-react'
-import { signInWithPhoneNumber } from 'firebase/auth'
 import { formatPhoneE164, formatPhoneStorage, formatPhoneNationalInput, getPhoneNationalLength, isValidPhoneNational, phoneNationalValidationMessage } from '../utils/phoneFormat'
-import { auth } from '../config/firebase'
 import { IS_PHONE_VERIFICATION_MANDATORY, IS_PHONE_SMS_VERIFICATION_ENABLED, PHONE_VERIFY_DISMISS_KEY, useAuth } from '../context/AuthContext'
 import { postAuthPath } from '../utils/user'
 import api from '../api/axios'
@@ -11,11 +9,6 @@ import AuthHeroPanel from '../components/AuthHeroPanel'
 import AuthPageLayout from '../components/AuthPageLayout'
 import PhoneCountryCodeSelect from '../components/PhoneCountryCodeSelect'
 import { RequiredLabel } from '../components/RequiredMarker'
-import {
-  firebasePhoneErrorMessage,
-  getInvisibleRecaptcha,
-  resetInvisibleRecaptcha,
-} from '../utils/firebasePhone'
 import { splitFullName } from '../utils/splitFullName'
 
 const STEPS_WITH_PHONE = [
@@ -136,9 +129,6 @@ export default function SignUp() {
   const [fieldErrors, setFieldErrors] = useState({ fullName: '', email: '', phoneNumber: '' })
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
-  const phoneConfirmationRef = useRef(null)
-  const phoneVerifierRef = useRef(null)
-
   const requiredConsentsOk = useMemo(
     () => form.is18OrOlder && form.termsAccepted && form.privacyAccepted && form.identityConsent,
     [form]
@@ -238,7 +228,7 @@ export default function SignUp() {
       setRegisteredPhone(phoneE164)
       setMessage(
         IS_PHONE_SMS_VERIFICATION_ENABLED
-          ? 'Account created. Check your email for a verification code. Phone verification uses Firebase SMS (optional).'
+          ? 'Account created. Check your email for a verification code. Phone verification uses SMS (optional).'
           : 'Account created. Check your email for a verification code.'
       )
       startEmailOtpTimer()
@@ -287,22 +277,16 @@ export default function SignUp() {
     }
   }
 
-  const clearPhoneRecaptcha = () => resetInvisibleRecaptcha(phoneVerifierRef)
-
-  const sendFirebasePhoneCode = async () => {
+  const sendPhoneCode = async () => {
     setError('')
     setMessage('')
-    const phone = registeredPhone || formatPhoneE164(countryCode, form.phoneNumber)
     setLoading(true)
     try {
-      await resetInvisibleRecaptcha(phoneVerifierRef)
-      const appVerifier = await getInvisibleRecaptcha(phoneVerifierRef)
-      phoneConfirmationRef.current = await signInWithPhoneNumber(auth, phone, appVerifier)
+      const res = await api.post('/auth/phone-verification/send')
       setPhoneCodeSent(true)
-      setMessage('Enter the 6-digit code from SMS (or your Firebase test-number code).')
+      setMessage(res.data?.message || 'Enter the 6-digit code from SMS.')
     } catch (err) {
-      await clearPhoneRecaptcha()
-      setError(firebasePhoneErrorMessage(err))
+      setError(err.response?.data?.message || err.response?.data?.error || 'Could not send the SMS code. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -312,21 +296,17 @@ export default function SignUp() {
     e.preventDefault()
     setError('')
     setMessage('')
-    if (!phoneConfirmationRef.current) {
+    if (!phoneCodeSent) {
       setError('Send a verification code first')
       return
     }
     setLoading(true)
     try {
-      const userCredential = await phoneConfirmationRef.current.confirm(phoneOtp)
-      const idToken = await userCredential.user.getIdToken()
-      const res = await api.post('/auth/phone-verification/firebase', { idToken })
+      const res = await api.post('/auth/phone-verification/check', { otp: phoneOtp })
       setMessage(res.data?.message || 'Phone verified')
-      await clearPhoneRecaptcha()
-      phoneConfirmationRef.current = null
       setStep(COMPLETED_STEP)
     } catch (err) {
-      setError(err.response?.data?.message || err.response?.data?.error || firebasePhoneErrorMessage(err))
+      setError(err.response?.data?.message || err.response?.data?.error || 'Could not verify the SMS code. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -363,8 +343,6 @@ export default function SignUp() {
   const skipPhoneStep = () => {
     setError('')
     setMessage('')
-    clearPhoneRecaptcha()
-    phoneConfirmationRef.current = null
     setStep(COMPLETED_STEP)
   }
 
@@ -652,15 +630,14 @@ export default function SignUp() {
           {IS_PHONE_SMS_VERIFICATION_ENABLED && step === PHONE_STEP && (
             <form onSubmit={handleVerifyPhone}>
               <p className="auth-side-sub">
-                Verify <strong>{registeredPhone || formatPhoneE164(countryCode, form.phoneNumber)}</strong> with a Firebase SMS code (optional).
+                Verify <strong>{registeredPhone || formatPhoneE164(countryCode, form.phoneNumber)}</strong> with an SMS code (optional).
               </p>
-              <div id="signup-recaptcha-container" style={{ display: 'none' }} aria-hidden="true" />
               {!phoneCodeSent ? (
                 <>
                   <button
                     className="btn btn-block auth-primary-btn"
                     type="button"
-                    onClick={sendFirebasePhoneCode}
+                    onClick={sendPhoneCode}
                     disabled={loading}
                   >
                     {loading ? 'Sending...' : 'Send verification code'}
@@ -691,7 +668,7 @@ export default function SignUp() {
                     type="button"
                     className="link-btn"
                     style={{ display: 'block', margin: '12px auto 0' }}
-                    onClick={sendFirebasePhoneCode}
+                    onClick={sendPhoneCode}
                     disabled={loading}
                   >
                     Resend SMS code

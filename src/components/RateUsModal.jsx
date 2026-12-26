@@ -7,7 +7,7 @@ import api from '../api/axios'
  * Shared Rate Us form + Thank You dialog.
  * Loads the member's existing rating so resubmit overwrites it.
  */
-export default function RateUsModal({ open, onClose, onSubmitted }) {
+export default function RateUsModal({ open, onClose, onSubmitted, dismissLabel = 'Cancel' }) {
   const [stars, setStars] = useState(0)
   const [hover, setHover] = useState(0)
   const [suggestion, setSuggestion] = useState('')
@@ -156,7 +156,7 @@ export default function RateUsModal({ open, onClose, onSubmitted }) {
 
               <div className="security-modal-actions">
                 <button type="button" className="security-cancel" onClick={closeAll} disabled={loading}>
-                  Cancel
+                  {dismissLabel}
                 </button>
                 <button type="submit" className="btn auth-primary-btn" disabled={loading || stars < 1}>
                   {loading ? 'Saving…' : existingId ? 'Update Rating' : 'Submit Rating'}
