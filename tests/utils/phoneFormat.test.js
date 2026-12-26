@@ -15,7 +15,7 @@ describe('phoneFormat', () => {
     expect(formatPhoneStorage('+1', '2025550123')).toBe('+1-2025550123')
   })
 
-  it('formats national number to E.164 for Firebase', () => {
+  it('formats national number to E.164 for SMS', () => {
     expect(formatPhoneE164('+91', '9876543210')).toBe('+919876543210')
     expect(formatPhoneE164('+1', '2025550123')).toBe('+12025550123')
   })

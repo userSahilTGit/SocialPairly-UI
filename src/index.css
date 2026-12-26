@@ -1572,18 +1572,6 @@ html:has(.auth-shell) #root {
   font-size: 16px;
 }
 
-.firebase-recaptcha {
-  min-height: 0;
-  margin: 8px 0 4px;
-  display: flex;
-  justify-content: center;
-}
-
-.firebase-recaptcha:empty {
-  display: none;
-  margin: 0;
-}
-
 @media (max-width: 700px) {
   .phone-home-banner {
     align-items: stretch;

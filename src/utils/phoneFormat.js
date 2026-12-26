@@ -77,7 +77,7 @@ export function formatPhoneStorage(countryCode, nationalNumber) {
   return `${cc}-${national}`
 }
 
-/** E.164 without hyphen — for Firebase SMS. */
+/** E.164 without hyphen — for Twilio SMS. */
 export function formatPhoneE164(countryCode, nationalNumber) {
   const cc = normalizeCountryCode(countryCode)
   const national = normalizeNational(nationalNumber)
